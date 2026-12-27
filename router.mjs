@@ -1,9 +1,9 @@
 export function choose(job,inventory,free,recent){
  const code=/\b(code|typescript|python|javascript|sql|function|debug|test|diff|refactor|error|class|api|bug|git|rust|css|html)\b/i.test(job.prompt)
  const deep=/\b(architecture|architectural|complex|concurrency|tradeoffs|distributed|migration|invariants|deep analysis)\b/i.test(job.prompt)||job.prompt.length>2400
- const task=job.kind==='Scene'?'geometry':job.kind==='Plan'||deep&&job.kind==='Ask'?'planning':job.kind==='Review'||job.kind==='Patch'||code?'coding':'general'
+ const task=job.kind==='Scene'?'geometry':job.kind==='Plan'||deep&&job.kind==='Ask'?'planning':job.kind==='Review'||job.kind==='Patch'||job.kind==='Continue'||code?'coding':'general'
  const preferences={
-  geometry:['gemma4:12b','qwen3.6:latest','qwen3-coder:30b','gemma3:4b','qwen2.5-coder:7b'],
+  geometry:['qwen3-coder:30b','qwen3.6:latest','gemma4:12b','gemma3:4b','qwen2.5-coder:7b'],
   planning:deep?['gpt-oss:120b','qwen3.6:latest','gpt-oss:20b','deepseek-r1:32b','qwen3-coder:30b']:['gpt-oss:20b','qwen3.6:latest','gemma4:12b','qwen3-coder:30b'],
   coding:job.kind==='Ask'&&!deep&&job.prompt.length<600?['qwen2.5-coder:7b','qwen3-coder:30b','codegemma:7b','qwen3.6:latest']:['qwen3-coder:30b','devstral:24b','qwen3.6:latest','qwen2.5-coder:7b','codegemma:7b'],
   general:['llama3.2:3b','gemma3:4b','gemma4:12b','qwen3.6:latest','gpt-oss:20b']

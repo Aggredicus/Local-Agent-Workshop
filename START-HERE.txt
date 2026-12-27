@@ -1,0 +1,44 @@
+LOCAL AGENT WORKSHOP    0.2.0-rc.1    Windows release candidate
+
+Start here
+
+1. Extract all files to a folder you control. Keep them together.
+2. Install Node.js 22.13 or newer, Google Chrome and Ollama. Install Git for
+   Windows if you want to work on repository patches. Blender is optional.
+3. Start Ollama and install a local text model. If this is your first time,
+   open Models in Workshop and choose a small download such as Llama 3.2 3B.
+4. Double-click Local Agent Workshop.cmd. The ZIP includes the Studio build.
+   Use Chrome only. No npm install is needed for this Windows package.
+5. Try Ask, then use the follow-up box on the result. Use the question
+   mark in the header for shortcuts and the active worker process ID.
+
+Updating
+
+Wait for downloads and running tasks to finish. Quit the old worker before
+starting a different build. Closing a browser window leaves jobs running.
+Use the worker PID shown in Help to find only that node.exe in the Details
+tab of Task Manager. Keep the previous program folder until the new copy
+has been tested. Avoid running the backup and new workers together.
+
+The working database is in %LOCALAPPDATA%\ForgeDesk. With the worker
+stopped, copy that folder to a private backup before switching releases.
+To restore, stop Workshop and retain a copy of the current data folder
+before restoring your private backup. Never attach the database to a
+public issue. Chrome stores saved-task stars, workspace drafts and current
+scene state separately. Export important handoffs and scene JSON first.
+
+Operating limits
+
+This version is for one trusted Windows user on localhost. Do not expose
+port 17461 or Ollama to your network. Task history is stored in plain text.
+Model downloads, npm lookups and GitHub previews require internet access.
+Use only public Aggredicus repositories for the repository preview.
+The program checks one suggested edit in isolation. Review and test it
+yourself before applying it to a project.
+
+If a job stops, check that Ollama is running and your PC is awake. Review
+the task status before retrying. For startup failures, see
+%LOCALAPPDATA%\LAW-startup.log. Consult README.md for the complete guide.
+
+Source and issue tracker
+https://github.com/Aggredicus/Local-Agent-Workshop/tree/law-next

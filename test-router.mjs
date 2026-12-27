@@ -5,7 +5,7 @@ const route=(kind,prompt='',gb=110,history=[])=>choose({kind,prompt},inv,gb*2**3
 assert.equal(route('Plan','complex'),'gpt-oss:120b')
 assert.equal(route('Plan','complex',40),'gpt-oss:20b')
 assert.equal(route('Review'),'qwen3-coder:30b')
-assert.equal(route('Scene'),'gemma4:12b')
+assert.equal(route('Scene'),'qwen3-coder:30b')
 assert.equal(route('Ask','python'),'qwen2.5-coder:7b')
 assert.equal(route('Ask','hello'),'llama3.2:3b')
 assert.equal(route('Ask','python',110,[{model:'qwen2.5-coder:7b',status:'Failed'}]),'qwen3-coder:30b')

@@ -1,13 +1,23 @@
 {
   "name": "local-agent-workshop",
-  "version": "0.1.0",
+  "version": "0.2.0-rc.1",
   "private": true,
-  "engines": {"node": ">=22.13.0"},
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "scripts": {
     "build": "esbuild studio.source.js --bundle --minify --outfile=studio.js",
-    "test": "node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs",
-    "start": "node server.mjs"
+    "test": "node --check launch.mjs && node --check icons.js && node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs && node test-repository.mjs",
+    "start": "node server.mjs",
+    "test:ui": "npm run build && node test-ui.mjs",
+    "check": "npm test && npm run test:ui"
   },
-  "dependencies": {"three": "0.188.0"},
-  "devDependencies": {"esbuild": "0.28.2"}
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "axe-core": "4.14.1",
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.1"
+  }
 }
