@@ -1,0 +1,10 @@
+node_modules/
+studio.js
+.env*
+*.sqlite*
+*.db
+*.log
+*.gguf
+.ollama/
+downloads.json
+LAW-task-*.json
