@@ -97,9 +97,18 @@ async function refresh(){
  $('review').disabled=true
  try{const r=await api('queue',{model:$('critic').value,kind:'Review',prompt,due:Date.now()});selected=r.id;refresh()}catch(e){alert(e.message)}finally{$('review').disabled=false}
  }
+ $('diff').hidden=!j.repository||j.status!=='Done'
+ if(j.repository){
+  const r=j.repository
+  $('info').textContent+=' · '+r.repo+' @ '+r.base.slice(0,10)+' / '+r.path+(j.status==='Done'?' · Git apply checked in isolation. Project tests pending.':'')
+  $('diff').onclick=()=>{
+   const link=document.createElement('a')
+   link.href=URL.createObjectURL(new Blob([j.result],{type:'text/plain'}));link.download='LAW-'+r.base.slice(0,10)+'-'+j.id+'.patch';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
+  }
+ }
  $('handoff').hidden=false
  $('handoff').onclick=()=>{
- const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:null,baseCommit:null,branch:null,worktree:null},acceptanceCriteria:[],allowedPaths:[],checks:[],artifacts:[],nextStep:'Confirm repository, scope and checks before editing.',publishApproved:false}
+ const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:j.repository?.repo||null,baseCommit:j.repository?.base||null,branch:j.repository?.branch||null,worktree:null},acceptanceCriteria:[],allowedPaths:j.repository?[j.repository.path]:[],checks:[],artifacts:[],nextStep:'Confirm repository, scope and checks before editing.',publishApproved:false}
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));link.download='LAW-task-'+j.id+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
  }
  }catch{$('health').textContent='SERVER OFFLINE';online=[];enable()}
@@ -116,3 +125,50 @@ $('cancel').onclick=async()=>{await api('cancel',{id:selected});refresh()}
 $('copy').onclick=async()=>{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='Copied';setTimeout(()=>$('copy').textContent='Copy result',1500)}
 refresh();setInterval(refresh,2000)
 
+
+let pinned,expected
+function forget(){
+ pinned=null;$('preview').textContent='';$('queueEdit').disabled=true
+ $('notice').textContent=expected?'Imported base '+expected+' · check the revision before queuing.':''
+}
+for(const id of ['repo','branch','path'])$(id).oninput=forget
+$('packet').onchange=async e=>{
+ try{
+  const file=e.target.files[0]
+  if(!file||file.size>200000)throw Error('Choose a LAW JSON file under 200 KB.')
+  const p=JSON.parse(await file.text())
+  if(p.schema!=='local-agent-workshop/handoff-v1'||typeof p.task?.objective!=='string')throw Error('Expected a LAW v1 handoff. Paste other tasks into the text box.')
+  const r=p.repository||{}
+  $('repo').value=r.ownerAndName||'';$('branch').value=r.branch||'';$('path').value=p.allowedPaths?.[0]||''
+  expected=r.baseCommit||null
+  $('objective').value=[p.task.objective,p.nextStep,...(p.acceptanceCriteria||[]),p.task.output?'Prior output for reference only:\n'+p.task.output:''].filter(Boolean).join('\n')
+  forget()
+  if($('objective').value.length>5000)$('notice').textContent='Shorten imported text to 5,000 characters.'
+ }catch(e){forget();$('notice').textContent=e.message}
+}
+const target=()=>({repo:$('repo').value.trim(),branch:$('branch').value.trim(),path:$('path').value.trim()})
+$('inspect').onclick=async()=>{
+ forget()
+ const q=target()
+ $('inspect').disabled=true;$('notice').textContent='Reading GitHub…'
+ try{
+  const {text,base}=await api('snapshot',q)
+  if(JSON.stringify(q)!==JSON.stringify(target()))return
+  $('preview').textContent=text
+  if(expected&&base!==expected){
+   if(!confirm('This handoff is stale. Imported '+expected+' and current '+base+'. Review the current file below and explicitly accept this new base?'))throw Error('Stale handoff. Reconcile the changes before queuing.')
+   expected=base
+  }
+  pinned={...q,base};$('queueEdit').disabled=false
+  $('notice').textContent='Pinned '+base+' · Uses the model picker below. Review the source, then queue one edit.'
+ }catch(e){$('notice').textContent=e.message}finally{$('inspect').disabled=false}
+}
+$('queueEdit').onclick=async()=>{
+ const prompt=$('objective').value.trim()
+ if(!pinned||!prompt||prompt.length>5000){$('notice').textContent='Preview a file and enter a task of 1–5,000 characters.';return}
+ $('queueEdit').disabled=true
+ try{
+  const {id}=await api('continue',{...pinned,prompt,model:$('model').value})
+  selected=id;forget();$('notice').textContent='Queued #'+id+' · See Output below.';await refresh();$('title').scrollIntoView({block:'center'})
+ }catch(e){forget();$('notice').textContent=e.message}
+}

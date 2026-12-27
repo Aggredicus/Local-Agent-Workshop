@@ -2,7 +2,7 @@
 
 **Goal** — Finish a GitHub issue from local files and Ollama after Codex becomes unavailable. Preserve the user’s changes, demonstrate correctness and leave a patch for review. GitHub credentials, the inference engine and the task record must work independently of this conversation.
 
-**Current boundary** — The desktop app generates text, draft diffs and simple 3D scenes. It has no repository access, shell executor, GitHub identity or automatic access to Codex history. The GitHub connection used to inspect repositories during setup belongs to this chat. A checked item below describes available functionality. Open boxes are implementation work.
+**Current boundary** — The desktop app generates text, draft diffs and simple 3D scenes. It reads individual public Aggredicus files and checks proposed patches in temporary Git repositories. It has no project shell executor, GitHub write identity or automatic access to Codex history. The GitHub connection used to inspect repositories during setup belongs to this chat. A checked item below describes available functionality. Open boxes are implementation work.
 
 ## 1. What already works
 
@@ -13,6 +13,9 @@
 - [x] Ask, Review, Plan and Patch modes for pasted text. Prompts are independent.
 - [x] Downloadable JSON task handoff with empty repository, scope, acceptance and evidence fields for completion by the operator.
 - [x] Primitive-based 3D editor with local generation, scene revisions, undo and GLB export tested in Blender.
+
+- [x] Import LAW v1 handoffs or paste a Codex summary. Preview a public file, pin the branch SHA, reject revision races and save a task snapshot.
+- [x] Turn a unique local-model edit into a downloadable Git diff, check application and JavaScript syntax in isolation. Full repository tests are separate.
 
 ## 2. First milestone — a reviewed patch without Codex
 
@@ -83,4 +86,3 @@ No repository code was installed or changed. The handoff export is a new local s
 - [ ] Run adverse tests for network loss, restart, conflicting jobs, malicious repository instructions, disk exhaustion, hung tests, expired credentials and a changed base branch.
 
 **Overnight acceptance** — With the screen locked, submit a task from Android, interrupt the network and restart the worker. The task must either finish once with verifiable output or pause with a clear reason. No unapproved publication or deployment may occur.
-

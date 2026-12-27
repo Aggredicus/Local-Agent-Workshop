@@ -5,7 +5,7 @@
   "engines": {"node": ">=22.13.0"},
   "scripts": {
     "build": "esbuild studio.source.js --bundle --minify --outfile=studio.js",
-    "test": "node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs",
+    "test": "node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs && node test-repository.mjs",
     "start": "node server.mjs"
   },
   "dependencies": {"three": "0.188.0"},

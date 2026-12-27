@@ -1,6 +1,6 @@
 # Local Agent Workshop
 
-This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. Repository editing and unattended GitHub publishing are future work.
+This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
 ## Run locally
 
@@ -11,14 +11,14 @@ This branch starts the Windows desktop edition of LAW. Its baseline is a local O
 
 ## Previous development
 
-The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/tree/d534bc2599f484a1b1b77718766d484b32c6c34c) remains available. Use `git fetch origin main` and `git show origin/main:me.md` for the current legacy instructions. Inspect candidates with `git ls-tree -r --name-only origin/main`. Bring over individual components on a task branch, verify dependencies and tests, and document the source revision. Avoid merging the entire legacy tree into this baseline.
+The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/tree/d534bc2599f484a1b1b77718766d484b32c6c34c) remains available. Use `git fetch origin archive/pre-law-next` and `git show origin/archive/pre-law-next:me.md` for the current legacy instructions. Inspect candidates with `git ls-tree -r --name-only origin/archive/pre-law-next`. Bring over individual components on a task branch, verify dependencies and tests, and document the source revision. Avoid merging the entire legacy tree into this baseline.
 
 ## Use the command center
 
 - Pick Ask, Review, Plan or Patch. Paste the relevant context, up to 5,000 characters. Jobs are independent. Use the PC’s local time for scheduled starts.
 - Auto chooses one local model at execution time. Click a job to see the reason, model, elapsed time and partial output. Manual selection overrides routing. Use the second-opinion picker below a completed text answer for a separate review by another model. Long answers need confirmation to use excerpts.
 - Export handoff downloads JSON containing the task and answer. Fill in repository, branch, scope, evidence and next steps before sharing it. It may contain confidential text. See [development checklist](Development-checklist.md) for how to build an independent GitHub workflow.
-- ForgeDesk remains the internal data directory to preserve existing jobs. Prompts and results are stored in plain text under %LOCALAPPDATA%\ForgeDesk\jobs.sqlite. The API is loopback only and trusts local processes. Keep secrets out of prompts. Only the optional package name is sent to npm for lookup. Downloading models contacts Ollama’s registry.
+- ForgeDesk remains the internal data directory to preserve existing jobs. Prompts and results are stored in plain text under %LOCALAPPDATA%\ForgeDesk\jobs.sqlite. The API is loopback only and trusts local processes. Keep secrets out of prompts. The optional package name goes to npm. Repository previews send public repo, branch and path details to GitHub. Downloading models contacts Ollama’s registry.
 - Workshop does not execute shell commands, edit repositories, publish changes or access Android. Do not expose the worker or Ollama port publicly.
 
 ## Model mix
@@ -43,3 +43,15 @@ Scenes support up to 18 boxes, cylinders, cones, spheres or rings. The model pro
 
 The app uses Windows Node.js and built-in SQLite. Studio ships as a local Three.js bundle with its license and readable source. To rebuild, use Three.js 0.188.0 and esbuild 0.28.2 to bundle studio.source.js into studio.js.
 
+
+
+## Continue from Codex
+
+Before switching tools, record the objective, current branch and SHA, affected path, checks run, failures, remaining work and acceptance criteria. Preserve uncommitted work separately. LAW cannot see Codex conversations or uncommitted files.
+
+1. Expand **Continue from Codex**. Import a LAW v1 handoff or paste a focused summary. Confirm the public Aggredicus repository, branch and one source path. Imported handoffs never trigger execution.
+2. Preview the pinned file. Reconcile a stale base before proceeding. The worker checks the branch again at submission and uses the stored snapshot for queued work. A later branch change does not rewrite the patch.
+3. Select a model or Auto and queue one local patch. Ollama proposes an exact replacement. LAW rejects ambiguous matches, checks the diff with Git and applies it only inside a disposable directory. JS syntax is checked without running repository code. This does not establish functional correctness.
+4. Inspect the patch, download it and review it against the pinned revision. In a clean checkout use `git apply --check path/to/change.patch` and review the project tests before applying. Export a handoff to retain the base, path, prompt and result.
+
+Limits include unauthenticated GitHub API quotas, regular text up to 12,000 characters and 24 KB, one contiguous change, and 16,384 context tokens for this mode. The snapshot and prompt stay in local SQLite. Do not use for private files or secrets. No repository scripts, installs, pushes or PRs run automatically.

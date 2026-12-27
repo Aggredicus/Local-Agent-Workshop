@@ -5,12 +5,21 @@
 <header><strong><i>///</i> Local Agent Workshop</strong><a style="color:var(--mint)" href="/studio.html">3D Studio ↗</a><small id="health">CONNECTING</small></header>
 <main><small>WORKSPACE &nbsp; / &nbsp; SOFTWARE DEVELOPMENT</small><h1>Command center</h1>
 <div class="row" style="margin-bottom:18px"><b id="activity" role="status">Checking worker…</b><button id="follow" hidden>View running task ↓</button></div><p id="batch"></p><details style="margin-bottom:18px"><summary>Model library · installed models and downloads</summary><section>
-<p>Choose a download to add a local Ollama model. Sizes are approximate. Keep one job active on this CPU. Larger models may take minutes per answer.</p><b id="pull"></b><div id="library"></div></section></details><article><div><section><form id="form">
+<p>Choose a download to add a local Ollama model. Sizes are approximate. Keep one job active on this CPU. Larger models may take minutes per answer.</p><b id="pull"></b><div id="library"></div></section></details><details id="resume" style="margin-bottom:18px"><summary>Continue from Codex · GitHub patch</summary>
+<section>
+<h2>Continue a repository task</h2>
+<p>Public Aggredicus repositories · one existing text file · 12,000 characters maximum. Only repository, branch and path go to GitHub. The worker saves the snapshot locally. No commits or pushes.</p>
+<label>Optional LAW handoff JSON<input type="file" accept=".json" id="packet"></label>
+<div class="row"><label>Repository<input id="repo" value="Aggredicus/Local-Agent-Workshop"></label><label>Branch<input id="branch" value="law-next"></label><label>Source file<input id="path" placeholder="router.mjs"></label></div>
+<label>Task, remaining work and acceptance criteria<textarea id="objective" maxlength="5000" style="min-height:100px" placeholder="Paste a Codex handoff or describe one focused change. Include the expected behavior."></textarea></label>
+<div class="row"><button id="inspect">Preview pinned file</button><button id="queueEdit" disabled>Queue local patch</button></div>
+<p id="notice" role="status"></p><pre id="preview"></pre>
+</section></details>
+<article><div><section><form id="form">
 <div class="row"><nav id="modes"></nav><select id="model" aria-label="Local model"><option>gemma4:12b</option><option>qwen3.6:latest</option></select></div>
 <textarea id="prompt" required maxlength="5000" aria-label="Task instructions"></textarea>
 <div class="row"><label>Start time · blank runs now<input type="datetime-local" id="due"></label><label>Live npm lookup · optional<input id="pkg" placeholder="e.g. typescript" maxlength="150"></label></div>
 <p>Only the package name goes to npm. Prompts and results stay in local history. Omit secrets.</p>
 <div class="row"><small id="count"></small><button id="go" disabled>Queue task &nbsp; ↗</button></div><div id="error" role="alert"></div></form></section>
-<section><div class="row"><h2 id="title">Output</h2><a id="studio" hidden style="color:var(--mint)" href="/studio.html">Open in 3D Studio ↗</a><button hidden id="cancel">Cancel task</button></div><p id="info">Select a task to inspect its result.</p><details hidden id="details"><summary>Original request</summary><pre id="request"></pre></details><pre id="result"></pre><button hidden id="copy">Copy result</button> <button hidden id="handoff">Export handoff</button><div id="opinion" hidden><p>Independent second opinion</p><select id="critic" aria-label="Review model"></select> <button id="review">Queue review</button></div></section></div>
+<section><div class="row"><h2 id="title">Output</h2><a id="studio" hidden style="color:var(--mint)" href="/studio.html">Open in 3D Studio ↗</a><button hidden id="cancel">Cancel task</button></div><p id="info">Select a task to inspect its result.</p><details hidden id="details"><summary>Original request</summary><pre id="request"></pre></details><pre id="result"></pre><button hidden id="diff">Download patch</button> <button hidden id="copy">Copy result</button> <button hidden id="handoff">Export handoff</button><div id="opinion" hidden><p>Independent second opinion</p><select id="critic" aria-label="Review model"></select> <button id="review">Queue review</button></div></section></div>
 <aside><div class="row"><h2>Task history</h2><small id="stats"></small></div><p>One worker · survives closing this tab</p><div id="jobs"></div></aside></article></main><script src="/app.js"></script></html>
-
