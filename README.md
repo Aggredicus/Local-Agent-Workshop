@@ -2,9 +2,21 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
-## Run locally
+## Windows release candidate 0.2.0-rc.1
 
-1. Install Windows Node.js 22.13 or newer with npm, Google Chrome and Ollama. Start Ollama and install at least one local text model, for example with `ollama pull gemma4:12b`.
+For a prebuilt ZIP, extract all files and read [START-HERE.txt](START-HERE.txt). This is a local, single-user preview for Windows and Chrome. No installers, cloud accounts or model weights are bundled. Use a trusted Windows account. The local worker does not authenticate other local processes.
+
+### Everyday controls
+
+- Use the sidebar to search by task title, number or model. Filter active, saved and failed tasks. Saved stars and the current draft are specific to your Chrome profile.
+- Ctrl+K opens the composer. Ctrl+Enter submits the focused draft. Slash focuses history search. On small screens open History in the worker bar.
+- Options adds a local start time or optional npm lookup. A past scheduled time must be corrected before submission.
+- Open a result to follow streaming output, copy code, save it, export a handoff, or edit a copy. Follow-up questions create linked tasks with up to four preceding turns and a combined prior-context limit of 9,000 characters. Long turns are shortened.
+- Use Repository for a public file patch, Models for downloads or a manual override, and 3D Studio to create or revise geometry. Studio supports PNG and GLB downloads, editable scene JSON import/export and undo/redo. The scene JSON contains geometry only.
+
+## Run from source
+
+1. Install Windows Node.js 22.13 or newer with npm, Google Chrome and Ollama. Git for Windows is required for repository patches. Start Ollama and install at least one local text model, for example with `ollama pull gemma4:12b`.
 2. In this folder run `npm ci`, `npm run build` and `npm test`. The build produces the local Three.js bundle.
 3. Double-click **Local Agent Workshop.cmd** or create a Desktop shortcut to it. Alternatively run `npm start` and open http://127.0.0.1:17461 in Chrome. Only one copy can own that port. Close any older worker before testing a different checkout.
 4. Submit a short question in Ask mode. For 3D testing, use the Scout sample or generate a new scene. Sample-table.glb is a separate Blender import fixture.
@@ -15,11 +27,11 @@ The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/t
 
 ## Use the command center
 
-- Pick Ask, Review, Plan or Patch. Paste the relevant context, up to 5,000 characters. Jobs are independent. Use the PC’s local time for scheduled starts.
+- Pick Ask, Review, Plan or Patch. Paste the relevant context, up to 5,000 characters. New tasks start fresh. Use the reply box to keep context. Use the PC’s local time for scheduled starts.
 - Auto chooses one local model at execution time. Click a job to see the reason, model, elapsed time and partial output. Manual selection overrides routing. Use the second-opinion picker below a completed text answer for a separate review by another model. Long answers need confirmation to use excerpts.
 - Export handoff downloads JSON containing the task and answer. Fill in repository, branch, scope, evidence and next steps before sharing it. It may contain confidential text. See [development checklist](Development-checklist.md) for how to build an independent GitHub workflow.
 - ForgeDesk remains the internal data directory to preserve existing jobs. Prompts and results are stored in plain text under %LOCALAPPDATA%\ForgeDesk\jobs.sqlite. The API is loopback only and trusts local processes. Keep secrets out of prompts. The optional package name goes to npm. Repository previews send public repo, branch and path details to GitHub. Downloading models contacts Ollama’s registry.
-- Workshop does not execute shell commands, edit repositories, publish changes or access Android. Do not expose the worker or Ollama port publicly.
+- Workshop does not execute model-written scripts, edit your checkout, publish changes or provide Android remote access. Do not expose the worker or Ollama port publicly.
 
 ## Model mix
 
@@ -27,11 +39,11 @@ Auto uses a task classification and a preference list in router.mjs. It estimate
 
 A short coding question favors Qwen2.5 Coder 7B. Reviews and patches favor Qwen3 Coder 30B. Planning favors GPT-OSS 20B, or 120B for complex planning when RAM permits. Simple chat favors Llama 3.2 3B. Geometry favors Qwen3 Coder 30B. The model list changes as downloads finish. Some models may not support structured output. The current client accepts text only.
 
-Multiple models are used sequentially. Expert selection inside a mixture-of-experts model is handled by the model itself. On this CPU, cold starts and large generations may take minutes. Each job has 8,192 context tokens, a 2,048-token generation limit and a 30-minute timeout.
+Multiple models are used sequentially. Expert selection inside a mixture-of-experts model is handled by the model itself. On this CPU, cold starts and large generations may take minutes. Standard text jobs have 8,192 context tokens, a 2,048-token generation limit and a 30-minute timeout.
 
 ## Downloads and power
 
-The optional ten-model batch downloads about 153 GB sequentially, with an available-space check, one retry and a local inventory check. Progress is per layer. The command center displays the current download and its model library has individual controls. No models are removed. To start or resume the batch, first start Ollama and double-click **Resume model downloads.cmd**. Keep its console open while it works. Installed models are skipped. Ensure Windows remains awake for the duration.
+The optional ten-model batch downloads about 153 GB sequentially, with an available-space check, one retry and a local inventory check. Progress is per layer. The Models page displays the current download and its model library has individual controls. No models are removed. To start or resume the batch, first start Ollama and double-click **Resume model downloads.cmd**. Keep its console open while it works. Installed models are skipped. Ensure Windows remains awake for the duration.
 
 Closing Chrome leaves the worker running. For later overnight jobs, keep the PC awake and signed in. Lock the screen as needed. After reboot, start Ollama and reopen Workshop. Running jobs restart from the beginning. To stop the worker, identify only the node.exe running this folder’s server.mjs in Task Manager. Do not stop unrelated Node processes.
 
@@ -63,3 +75,9 @@ Use **Hand study** to explore a smooth, fixed-pose hand mesh. It is a procedural
 **Continue this design** sends the current part list, including manual edits, plus short excerpts of up to 12 recent turns to the local model. Uncheck it to start fresh. Enter submits and Shift+Enter adds a line. During generation, only complete validated parts appear. Refinements keep the camera in place. Use Fit view if new parts extend beyond the frame. Stop restores the prior design. A finished revision adds one undo step. View an earlier revision to branch from it. Summaries compare part slots, so reordered parts can appear as edits.
 
 Scene jobs use up to 16,384 context tokens and 6,144 generated tokens. Large revisions on a CPU can take minutes. Single-part designs appear when that part is complete. AI-generated geometry can still be inaccurate.
+
+## Release checks
+
+Use Node.js 22.13+ with npm, Git and Chrome. Run `npm ci` and `npm run check` in a clean checkout. The UI suite starts an isolated test worker and a simulated Ollama service on loopback ports 17590 and 17591. It writes temporary screenshots and test data to the printed directory. It includes automated axe checks, viewport overflow checks and Chrome interaction tests. These checks do not replace assistive-technology testing or live inference.
+
+After the checks pass, use PowerShell to run `.\package-windows.ps1`. The script includes only a fixed list of application assets and produces a ZIP with a SHA-256 checksum in dist. Review the inventory before distributing. The archive is unsigned. Do not include personal prompts, SQLite data or model files.

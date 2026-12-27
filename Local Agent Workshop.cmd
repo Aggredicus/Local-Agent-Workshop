@@ -1,10 +1,14 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-if not exist studio.js (
- echo Run npm ci and npm run build before launching Workshop.
+where node.exe >nul 2>&1
+if errorlevel 1 (
+ echo Install Node.js 22.13 or newer, then reopen Workshop.
  pause
  exit /b 1
 )
-powershell.exe -NoProfile -File "%~dp0launch.ps1"
-if errorlevel 1 pause
+node.exe launch.mjs
+if errorlevel 1 (
+ pause
+ exit /b 1
+)

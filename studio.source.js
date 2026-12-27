@@ -69,11 +69,13 @@ function validate(data){
  })}
 }
 const scene=new T.Scene(),group=new T.Group(),camera=new T.PerspectiveCamera(36,1,.01,1000)
-const renderer=new T.WebGLRenderer({antialias:true,alpha:true})
+let renderer
+try{renderer=new T.WebGLRenderer({antialias:true,alpha:true})}catch(e){$('status').textContent='Preview unavailable';error('Chrome could not start WebGL 2. Check graphics acceleration and reload. Your saved designs are unchanged.');throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,2))
 const canvas=renderer.domElement
 view.append(canvas)
 const controls=new OrbitControls(camera,canvas)
+canvas.setAttribute('aria-label','3D model preview. Use the view buttons and part inspector to change the scene.')
 const grid=new T.GridHelper(10,20,0x597280,0x344654)
 scene.add(group,grid,new T.HemisphereLight(0xd9efff,0x82899c,1.7))
 for(const [x,y,z,c,v] of [[4,7,5,0xfff3de,2.2],[-3,4,-5,0x98ceff,1.15]]){
@@ -93,10 +95,10 @@ function fit(front=false){
 }
 $('fit').onclick=()=>fit()
 $('front').onclick=()=>fit(true)
-$('grid').onclick=()=>{grid.visible=!grid.visible;draw()}
+$('grid').onclick=()=>{grid.visible=!grid.visible;$('grid').setAttribute('aria-pressed',grid.visible);draw()}
 $('spin').onclick=()=>{
  controls.autoRotate=!controls.autoRotate
- $('spin').textContent=controls.autoRotate?'Stop orbit':'Auto orbit'
+ $('spin').setAttribute('aria-pressed',controls.autoRotate);$('spin').textContent=controls.autoRotate?'Stop orbit':'Auto orbit'
  renderer.setAnimationLoop(controls.autoRotate?()=>controls.update():null)
 }
 const variables=['size','position','rotation']
@@ -108,7 +110,7 @@ for(const key of variables){
  }
 }
 for(const t of shapes)$('shape').add(new Option(t,t))
-let thread=[],data,index=0,title,version=0,undo=[]
+let thread=[],data,index=0,title,version=0,undo=[],redo=[],wire=false
 function inspect(i){
  index=i;const p=data.parts[i]
  $('part').value=i;$('shape').value=p.shape;$('color').value=p.color
@@ -117,19 +119,19 @@ function inspect(i){
 }
 function set(next,name,i=0,reset=true,save=true,turns=thread,preview=false){
  const checked=validate(next)
- if(save&&data){undo.push({data,title,index,thread});if(undo.length>30)undo.shift()}
+ if(save&&data){redo=[];undo.push({data,title,index,thread});if(undo.length>30)undo.shift()}
  data=checked;title=name;thread=turns;if(!preview)version++
- $('undo').disabled=!undo.length;$('message').textContent='';$('name').textContent=title
+ $('redo').disabled=!redo.length;$('undo').disabled=!undo.length;$('message').textContent='';$('name').textContent=title
  for(const m of group.children){m.geometry.dispose();m.material.dispose()}
  group.clear();$('part').replaceChildren()
  data.parts.forEach((p,n)=>{
  const geometry=p.shape==='hand'?handGeometry():p.shape==='roundedBox'?new RoundedBoxGeometry(1,1,1,4,.12):p.shape==='capsule'?new T.CapsuleGeometry(.5,1,12,32).scale(1,.5,1):p.shape==='box'?new T.BoxGeometry():p.shape==='cylinder'?new T.CylinderGeometry(.5,.5,1,48):p.shape==='cone'?new T.ConeGeometry(.5,1,48):p.shape==='sphere'?new T.SphereGeometry(.5,40,28):new T.TorusGeometry(.38,.12,18,60)
  if(p.shape==='torus')geometry.scale(1,1,1/.24)
- const m=new T.Mesh(geometry,new T.MeshStandardMaterial({color:p.color,roughness:.72,metalness:.06}))
+ const m=new T.Mesh(geometry,new T.MeshStandardMaterial({wireframe:wire,color:p.color,roughness:.72,metalness:.06}))
  m.name=p.shape+'_'+(n+1);m.scale.fromArray(p.size);m.position.fromArray(p.position);m.rotation.set(...p.rotation.map(T.MathUtils.degToRad))
  group.add(m);$('part').add(new Option((n+1)+' · '+p.shape,n))
  })
- inspect(i);$('badge').textContent=data.parts.length+' PARTS  /  PERSPECTIVE'
+ inspect(i);$('badge').textContent=data.parts.length+(data.parts.length===1?' PART':' PARTS')+'  /  PERSPECTIVE'
  if(reset)fit();else draw()
  if(!preview){localStorage.setItem('forgeScene',JSON.stringify({data,title,thread}));renderThread()}
 }
@@ -143,18 +145,19 @@ $('color').onchange=e=>change(p=>p.color=e.target.value)
 $('demo').onclick=()=>set(demo,'Scout · sample',0,true,true,[])
 $('add').onclick=()=>{const copy=structuredClone(data),p=structuredClone(copy.parts[index]);p.position[0]+=p.size[0];copy.parts.push(p);try{set(copy,'Edited scene',copy.parts.length-1)}catch(e){error(e)}}
 $('remove').onclick=()=>set({parts:data.parts.filter((_,i)=>i!==index)},'Edited scene',0,false)
-$('undo').onclick=()=>{const u=undo.pop();if(u)set(u.data,u.title,u.index,true,false,u.thread)}
+
 let down
 canvas.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY])
 canvas.addEventListener('click',e=>{
  if(pending||busy||!down||Math.hypot(e.clientX-down[0],e.clientY-down[1])>4)return
  const r=canvas.getBoundingClientRect(),ray=new T.Raycaster()
  ray.setFromCamera({x:(e.clientX-r.left)*2/r.width-1,y:1-(e.clientY-r.top)*2/r.height},camera)
- const hit=ray.intersectObjects(group.children)[0];if(hit)inspect(group.children.indexOf(hit.object))
+ const hit=ray.intersectObjects(group.children)[0];if(hit){inspect(group.children.indexOf(hit.object));$('inspector').open=true}
 })
 $('export').onclick=async()=>{
  try{
- const bytes=await new GLTFExporter().parseAsync(group,{binary:true})
+ const copy=group.clone();for(const child of copy.children){child.material=child.material.clone();child.material.wireframe=false}
+ const bytes=await new GLTFExporter().parseAsync(copy,{binary:true})
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));a.download='Local-Agent-Workshop-'+Date.now()+'.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }catch(e){error(e)}
 }
@@ -202,8 +205,8 @@ function conversation(job,scene){
 }
 function lock(){
  const locked=!!pending||busy
- for(const id of ['load','undo','export','demo','hand','edit','model','history'])$(id).disabled=locked
- $('undo').disabled=locked||!undo.length
+ for(const id of ['import','backup','png','load','undo','export','demo','hand','edit','model','history'])$(id).disabled=locked
+ $('undo').disabled=locked||!undo.length;$('redo').disabled=locked||!redo.length
  $('inspector').inert=locked;for(const b of $('thread').querySelectorAll('button'))b.disabled=locked
  $('go').disabled=locked||!online
  $('stop').hidden=!pending
@@ -258,8 +261,9 @@ function finish(job){
  lock()
 }
 $('edit').checked=!!thread.length||title.startsWith('Scene #')||title==='Edited scene'||title==='Hand · study'
-const resume=JSON.parse(localStorage.getItem('lawStudioPending')||'null')
-if(resume)start(resume.id,resume.edit)
+let resume=null
+try{resume=JSON.parse(localStorage.getItem('lawStudioPending')||'null')}catch{error('Saved activity is unreadable. Load a revision from scene history.')}
+if(Number.isSafeInteger(resume?.id))start(resume.id,resume.edit)
 else if(/^#\d+$/.test(location.hash))load(Number(location.hash.slice(1)))
 function options(el,list){
  const prior=el.value
@@ -270,33 +274,94 @@ function options(el,list){
 async function refresh(){
  try{
   const {jobs,available,live}=await api('state'),rows=jobs.filter(j=>j.kind==='Scene')
-  online=available.length>0
+  online=available.length>0;$('health').textContent=online?'Ollama online':'No models';$('health').classList.toggle('online',online)
   options($('model'),[['auto','Auto · 3D'],...available.sort().map(m=>[m,m])])
   options($('history'),rows.map(j=>[j.id,'#'+j.id+' · '+j.status+' · '+j.title.split(separator)[0].slice(0,42)]))
   if(pending){
    const job=await api('job/'+pending.id)
+   if(!job.id){finish({status:'Failed',result:'This task is no longer available. Restored the saved scene.'});return}
    if(job.status==='Running')preview(job)
    if(['Done','Cancelled','Failed'].includes(job.status))finish(job)
    $('status').textContent='#'+job.id+' · '+job.model+' · '+job.status+(job.id===live?.id?' · '+live.phase+' · '+live.chars+' chars':'')
   }else $('status').textContent=online?'Ready · local generation':'No local models available'
- }catch(e){online=false;$('status').textContent='Connection interrupted · retrying'}
+ }catch(e){online=false;$('health').textContent='Disconnected';$('health').classList.remove('online');$('status').textContent='Connection interrupted · retrying'}
  finally{lock();setTimeout(refresh,pending?750:2200)}
 }
 $('form').onsubmit=async e=>{
  e.preventDefault()
  if(pending||busy)return
  const text=$('prompt').value.trim(),edit=$('edit').checked
- if(!text)return
+ if(!text){error('Enter a design request.');return}
  busy=true;lock();$('message').textContent=''
  try{
   const history=thread.slice(-12).map(t=>({...t,text:t.text.slice(0,240),summary:t.summary?.slice(0,100)}))
   const prompt=text+(edit?separator+JSON.stringify({history,currentScene:data}):'')
   if(prompt.length>16000)throw Error('Design context too long. Shorten your prompt or start a new design.')
   const {id}=await api('queue',{model:$('model').value,kind:'Scene',prompt,due:Date.now()})
-  start(id,edit);$('status').textContent='#'+id+' · Queued';$('prompt').value=''
+  start(id,edit);$('status').textContent='#'+id+' · Queued';if($('prompt').value.trim()===text){$('prompt').value='';sessionStorage.removeItem('lawStudioDraft')}
   $('thread').append(Object.assign(document.createElement('div'),{textContent:text}))
   $('thread').scrollTop=$('thread').scrollHeight
  }catch(e){error(e)}finally{busy=false;lock()}
 }
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}}
 refresh()
+let toastTimer
+function notice(text){
+ $('toast').textContent=text;$('toast').hidden=false
+ clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3000)
+}
+$('help').onclick=()=>$('guide').showModal()
+function download(blob,name){
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(blob);link.download='LAW-'+Date.now()+'.'+name;link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+$('backup').onclick=()=>download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'json')
+$('import').onchange=async e=>{
+ try{
+  const file=e.target.files[0]
+  if(!file||file.size>150000)throw Error('Choose a scene JSON under 150 KB.')
+  const scene=validate(JSON.parse(await file.text()))
+  if(pending||busy)throw Error('Finish the current operation first.')
+  set(scene,'Imported scene',0,true,true,[])
+  $('edit').checked=true;lock()
+  notice('Scene loaded. Undo restores the previous design.')
+ }catch(e){error(e)}finally{e.target.value=''}
+}
+$('png').onclick=()=>{
+ const wasVisible=grid.visible
+ grid.visible=false
+ try{
+  draw()
+  canvas.toBlob(blob=>{if(blob)download(blob,'png');else error('Image export failed. Try again.')},'image/png')
+ }finally{grid.visible=wasVisible;draw()}
+}
+$('top').onclick=()=>{
+ fit()
+ const d=camera.position.distanceTo(controls.target)
+ camera.position.copy(controls.target).add(new T.Vector3(0,d,.0001*d))
+ controls.update();draw()
+}
+$('wire').onclick=()=>{
+ wire=!wire
+ $('wire').setAttribute('aria-pressed',wire)
+ for(const part of group.children)part.material.wireframe=wire
+ draw()
+}
+function move(from,to){
+ if(busy||pending||!from.length)return
+ const item=from.pop()
+ to.push({data,title,index,thread})
+ set(item.data,item.title,item.index,true,false,item.thread)
+ $('edit').checked=true;lock()
+}
+$('undo').onclick=()=>move(undo,redo)
+$('redo').onclick=()=>move(redo,undo)
+window.addEventListener('keydown',e=>{
+ if(e.target.matches('input,textarea,select')||$('guide').open)return
+ if(e.ctrlKey&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
+})
+$('prompt').value=sessionStorage.getItem('lawStudioDraft')||''
+$('prompt').oninput=()=>sessionStorage.setItem('lawStudioDraft',$('prompt').value)
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();error('Graphics context lost. Reload Studio if the preview does not recover.')})
+canvas.addEventListener('webglcontextrestored',()=>{draw();$('message').textContent=''})

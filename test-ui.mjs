@@ -1,0 +1,136 @@
+import {chromium} from 'playwright-core'
+import {spawn} from 'node:child_process'
+import {readFileSync,writeFileSync,mkdirSync,copyFileSync} from 'node:fs'
+import {resolve,join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {mkdtempSync} from 'node:fs'
+import axe from 'axe-core'
+const root=mkdtempSync(join(tmpdir(),'law-smoke-'))
+console.log('Test artifacts',root)
+
+import {setTimeout as wait} from 'node:timers/promises'
+import http from 'node:http'
+import assert from 'node:assert/strict'
+const base='http://127.0.0.1:17590'
+mkdirSync(join(root,'rc'))
+for(const p of ['package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
+writeFileSync(join(root,'rc/server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17590').replaceAll('11434','17591'))
+const names=['qwen3-coder:30b','gemma4:12b','llama3.2:3b','devstral:24b','qwen2.5-coder:7b','gpt-oss:20b']
+let offline=false
+const mock=http.createServer(async(req,res)=>{
+ if(offline){res.writeHead(503);res.end('offline');return}
+ if(req.url==='/api/tags')return res.end(JSON.stringify({models:names.map((name,i)=>({name,size:[19,7.6,2,14,4.7,14][i]*1e9}))}))
+ if(req.url==='/api/show')return res.end(JSON.stringify({capabilities:['completion']}))
+ if(req.url==='/api/chat'){
+  let body=''
+  for await(const chunk of req)body+=chunk
+  const messages=JSON.parse(body).messages
+  const prompt=messages.at(-1).content
+  if(prompt==='Check parent context'&&(messages.length!==4||messages[1].content!=='Review my code'||messages[2].role!=='assistant')){
+   res.writeHead(400);res.end(JSON.stringify({error:'Previous context missing'}));return
+  }
+  const tick=String.fromCharCode(96).repeat(3)
+  const out='## Review summary\n**One issue** in the retry handler. The counter resets after every attempt.\n\n'+tick+'js\nconst retries = Math.min(count, 3)\n'+tick+'\n<img src=x onerror=alert(1)>'
+  res.write(JSON.stringify({message:{content:out.slice(0,12)}})+'\n')
+  await wait(prompt.includes('Cancel me')?15000:500)
+  res.end(JSON.stringify({message:{content:out.slice(12)},done:true})+'\n');return
+ }
+ res.writeHead(404);res.end()
+})
+mock.listen(17591,'127.0.0.1')
+const w=spawn(process.execPath,[join(root,'rc/server.mjs')],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
+const browser=await chromium.launch({channel:'chrome',headless:true})
+try{
+ await wait(700)
+ const p=await browser.newPage({viewport:{width:1366,height:850}})
+ p.setDefaultTimeout(12000)
+ const errors=[]
+ p.on('pageerror',e=>{console.error(e);errors.push(e.message)})
+ p.on('console',m=>{if(m.type()==='error'){console.log(m.text().slice(0,200));errors.push(m.text().slice(0,140))}})
+ const api=async(path,data)=>(await fetch(base+'/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{})})).json()
+ for(const [kind,prompt] of [['Plan','Build a keyboard-friendly map editor'],['Review','Check the retry handler for race conditions'],['Patch','Keep the search query when switching tabs'],['Ask','How should a worker recover after a restart?']])await api('queue',{prompt,kind,due:Date.now(),model:'auto'})
+ await p.goto(base)
+ await p.waitForSelector('#jobs button')
+ await p.waitForFunction(()=>document.querySelectorAll('#jobs button[data-state=Done]').length===4)
+ const shot=async n=>{
+ await p.screenshot({path:join(root,n+'.png')})
+ if(['desktop','models','answer','repository','home390','studio-rc','studio-mobile'].includes(n)){
+  await p.evaluate(axe.source)
+  const issues=await p.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>n.target)]))
+  if(issues.length){console.log('Accessibility',n,JSON.stringify(issues));errors.push(n+' accessibility')}
+ }
+;const width=await p.evaluate(()=>[innerWidth,document.body.scrollWidth,...[...document.querySelectorAll('main,.page:not([hidden])')].map(el=>el.scrollWidth-el.clientWidth)]);console.log(n,width);assert.equal(width[0],width[1]);assert.ok(width.slice(2).every(x=>x<2))}
+ await shot('desktop')
+ const baseRequest=await fetch(base+'/state')
+ assert.equal(baseRequest.status,403)
+ const cross=await fetch(base+'/state',{headers:{'X-Forge':'1','Origin':'https://example.org'}})
+ assert.equal(cross.status,403)
+ assert.equal((await fetch(base+'/server.mjs')).status,403)
+
+ await p.click('[data-template=Review]')
+ await p.reload();await p.waitForSelector('#jobs button')
+ assert.match(await p.inputValue('#prompt'),/correctness/)
+ await p.fill('#prompt','Review my code');await p.press('#prompt','Control+Enter')
+ await p.waitForSelector('#result .codebar');assert.equal(await p.locator('#result img').count(),0)
+ await p.click('#pin');await p.getByRole('button',{name:'Saved',exact:true}).first().click()
+ await shot('answer')
+ const old=p.url()
+ await p.fill('#question','Check parent context')
+ await p.press('#question','Control+Enter')
+ await p.waitForURL(url=>url.toString()!==old)
+ await p.waitForSelector('#result .codebar')
+ await p.locator('#links a').first().click();await p.waitForURL(old)
+ await p.waitForSelector('#links a')
+ assert.match(await p.innerText('#links'),/Follow-up/)
+ const bad=await api('queue',{parent:9999999,kind:'Ask',due:Date.now(),model:'auto',prompt:'missing'})
+ assert.ok(bad.error)
+
+ await p.click('a[href="#models"]');await p.waitForSelector('#library button');await shot('models')
+ await p.click('a[href="#repository"]');await shot('repository')
+ await p.click('#new');await p.waitForSelector('#prompt')
+ await p.click('#help');await p.waitForSelector('#runtime');await p.keyboard.press('Escape')
+ await p.click('#model');await p.keyboard.press('Escape')
+ await p.selectOption('#model','gemma4:12b')
+ await p.reload();await p.waitForSelector('#model option[value="gemma4:12b"]',{state:'attached'})
+ assert.equal(await p.inputValue('#model'),'gemma4:12b')
+
+ await p.click('#options');await p.fill('#due','2020-01-02T12:30');await p.fill('#prompt','Scheduled test')
+ await p.click('#go');await p.waitForSelector('#error:not(:empty)');await p.fill('#due','');await p.fill('#prompt','')
+ await p.click('#options')
+
+ for(const width of [1024,768,390,320]){
+ await p.setViewportSize({width,height:800});await shot('home'+width)
+ }
+ await p.click('#openRail');await p.fill('#search','review my code');await p.click('#jobs button');await p.waitForSelector('#copy');await shot('mobile-answer')
+ await p.click('#back');await p.waitForSelector('#prompt')
+ await p.fill('#prompt','Cancel me');await p.click('#go');await p.waitForSelector('#cancel')
+ p.once('dialog',d=>d.accept());await p.click('#cancel')
+ await p.waitForFunction(()=>document.querySelector('#state').textContent==='Cancelled')
+ offline=true;await p.reload();await p.waitForSelector('#offline')
+ offline=false;await p.waitForSelector('#offline',{state:'hidden'})
+ await p.setViewportSize({width:1280,height:820})
+ await p.goto(base+'/studio.html');await p.waitForSelector('canvas');await p.click('#hand');await shot('studio-rc')
+ await p.click('#wire')
+ await p.getByText('Scene files',{exact:true}).click()
+ for(const id of ['png','backup','export']){
+  const ev=p.waitForEvent('download')
+  await p.click('#'+id)
+  const d=await ev
+  console.log(d.suggestedFilename())
+  await d.saveAs(join(root,'rc',id));assert.ok(readFileSync(join(root,'rc',id)).length>50)
+ }
+ await p.click('#demo');await p.click('#undo')
+ assert.equal(await p.innerText('#name'),'Hand · study')
+ await p.click('#redo');assert.match(await p.innerText('#name'),/Scout/)
+ await p.setInputFiles('#import',join(root,'rc/backup'))
+ await p.waitForFunction(()=>document.querySelector('#name').textContent==='Imported scene')
+ await p.click('#wire');await p.click('#inspector summary')
+ await p.fill('#size0','1.23');await p.press('#size0','Tab')
+ await p.click('#undo');assert.equal(await p.inputValue('#size0'),'1.1')
+ await p.click('#redo');assert.equal(await p.inputValue('#size0'),'1.23')
+ await p.click('#inspector summary')
+
+ await p.setViewportSize({width:390,height:844});await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(3100);await shot('studio-mobile')
+ assert.deepEqual(errors,[])
+ console.log('Smoke tests passed')
+}finally{await browser.close();w.kill();mock.closeAllConnections();mock.close()}
