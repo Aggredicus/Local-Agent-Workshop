@@ -1,126 +1,45 @@
 # Local Agent Workshop
 
-**Local Agent Workshop** is a local-first, human-governed workspace for agent-assisted software development: reusable Agent Skills, reviewable branches, deterministic project state, evidence-backed verification, and explicit human approval at risk boundaries.
+This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. Repository editing and unattended GitHub publishing are future work.
 
-**USB installer test candidate:** [Windows/Debian tools ZIP](https://github.com/Aggredicus/Local-Agent-Workshop/releases/download/usb-recovery-762be5e67445/LAW-USB-Tools.zip) · [custom offline Debian + LAW ISO (~1 GB)](https://github.com/Aggredicus/Local-Agent-Workshop/releases/download/law-iso-d2ab3794cf9f/LAW-Debian-13.7.0-amd64.iso). Extract the ZIP, open `LAW`, and double-click `START-USB.cmd`. Actions return to the menu; option **2** downloads the ISO and option **3** copies it with the LAW tools onto an already prepared Ventoy USB. [Preparation guide](setup/usb/README.md) · [ISO build/install guide](setup/iso/README.md) · [latest Windows tool verification](reports/usb-paths/delivery.json). Confirm the target disk in Debian Installer.
+## Run locally
 
-**Start from `main`.** [Current status](plan/STATUS.md) is the compact entrypoint; old work branches are not required for normal use. Agents follow [me.md](me.md), then read the task's relevant linked protocols.
+1. Install Windows Node.js 22.13 or newer with npm, Google Chrome and Ollama. Start Ollama and install at least one local text model, for example with `ollama pull gemma4:12b`.
+2. In this folder run `npm ci`, `npm run build` and `npm test`. The build produces the local Three.js bundle.
+3. Double-click **Local Agent Workshop.cmd** or create a Desktop shortcut to it. Alternatively run `npm start` and open http://127.0.0.1:17461 in Chrome. Only one copy can own that port. Close any older worker before testing a different checkout.
+4. Submit a short question in Ask mode. For 3D testing, use the Scout sample or generate a new scene. Sample-table.glb is a separate Blender import fixture.
 
-## Get running again
+## Previous development
 
-Requirements: Python 3.11+ and Git.
+The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/tree/d534bc2599f484a1b1b77718766d484b32c6c34c) remains available. Use `git fetch origin main` and `git show origin/main:me.md` for the current legacy instructions. Inspect candidates with `git ls-tree -r --name-only origin/main`. Bring over individual components on a task branch, verify dependencies and tests, and document the source revision. Avoid merging the entire legacy tree into this baseline.
 
-```bash
-git clone https://github.com/Aggredicus/Local-Agent-Workshop.git
-cd Local-Agent-Workshop
-python -m venv .venv
-```
+## Use the command center
 
-Activate the virtual environment, then:
+- Pick Ask, Review, Plan or Patch. Paste the relevant context, up to 5,000 characters. Jobs are independent. Use the PC’s local time for scheduled starts.
+- Auto chooses one local model at execution time. Click a job to see the reason, model, elapsed time and partial output. Manual selection overrides routing. Use the second-opinion picker below a completed text answer for a separate review by another model. Long answers need confirmation to use excerpts.
+- Export handoff downloads JSON containing the task and answer. Fill in repository, branch, scope, evidence and next steps before sharing it. It may contain confidential text. See [development checklist](Development-checklist.md) for how to build an independent GitHub workflow.
+- ForgeDesk remains the internal data directory to preserve existing jobs. Prompts and results are stored in plain text under %LOCALAPPDATA%\ForgeDesk\jobs.sqlite. The API is loopback only and trusts local processes. Keep secrets out of prompts. Only the optional package name is sent to npm for lookup. Downloading models contacts Ollama’s registry.
+- Workshop does not execute shell commands, edit repositories, publish changes or access Android. Do not expose the worker or Ollama port publicly.
 
-```bash
-python -m pip install --upgrade "pip==26.3"
-python -m pip install -e ".[dev]"
-workshop skills validate
-workshop skills sync
-workshop doctor --summary
-bash scripts/verify.sh
-```
+## Model mix
 
-`workshop skills sync` materializes the canonical `skills/` library into `.agents/skills/`, the modern project-level Agent Skills discovery location used by Cursor and other compatible clients. Legacy first-party skills are normalized to current Agent Skills frontmatter in the generated cache, while standards-compliant skills are copied as-is. The generated copy is gitignored: **edit `skills/<name>/` and sync again**, rather than editing `.agents/skills/`.
+Auto uses a task classification and a preference list in router.mjs. It estimates memory using 1.2 times the model file size plus 12 GiB of headroom, then penalizes failures in recent jobs of that type. It does not measure answer quality. The estimate is conservative and does not guarantee fit. Manual choices bypass this estimate.
 
-After syncing, reopen or reload your agent client so its skill inventory refreshes.
+A short coding question favors Qwen2.5 Coder 7B. Reviews and patches favor Qwen3 Coder 30B. Planning favors GPT-OSS 20B, or 120B for complex planning when RAM permits. Simple chat favors Llama 3.2 3B. Geometry favors Gemma 4 12B. The model list changes as downloads finish. Some models may not support structured output. The current client accepts text only.
 
-## Useful commands
+Multiple models are used sequentially. Expert selection inside a mixture-of-experts model is handled by the model itself. On this CPU, cold starts and large generations may take minutes. Each job has 8,192 context tokens, a 2,048-token generation limit and a 30-minute timeout.
 
-```text
-workshop --version
-workshop doctor
-workshop skills list
-workshop skills validate
-workshop skills sync
-workshop skills select --task "review this pull request before merge"
-workshop hk validate
-workshop hk next
-workshop hk list
-workshop hk show HK-001
-```
+## Downloads and power
 
-`workshop skills select` is the deterministic CLI entrypoint for the repository's `/skill-discovery` gate. It checks explicitly named skills first, applies mandatory gate rules for merge review, external skill imports, dependency review, and environment/secrets review, then ranks the remaining local skills using inspectable lexical matching. Use `--json` for the full selection report or `--skill /name` to force a direct-path check before broad matching.
+The optional ten-model batch downloads about 153 GB sequentially, with an available-space check, one retry and a local inventory check. Progress is per layer. The command center displays the current download and its model library has individual controls. No models are removed. To start or resume the batch, first start Ollama and double-click **Resume model downloads.cmd**. Keep its console open while it works. Installed models are skipped. Ensure Windows remains awake for the duration.
 
-`workshop doctor` checks the local Python/Git environment, core repository files, Agent Skill validity/discovery, and HyperKanban state. Warnings are actionable but non-fatal; hard readiness failures return a non-zero exit code.
+Closing Chrome leaves the worker running. For later overnight jobs, keep the PC awake and signed in. Lock the screen as needed. After reboot, start Ollama and reopen Workshop. Running jobs restart from the beginning. To stop the worker, identify only the node.exe running this folder’s server.mjs in Task Manager. Do not stop unrelated Node processes.
 
-## What is canonical?
+## 3D Studio
 
-```text
-AGENTS.md / CLAUDE.md / CODEX.md / Cursor rules
-  ↓
-me.md                         canonical instruction spine
-  ↓
-skills/                      canonical reusable Agent Skills source
-schemas/ + docs/ + scripts/  contracts, protocols, verification
-  ↓
-chronicle/                    historical event memory
-orchestration/hyperkanban/    operational project-state projection
-reviews/ + reports/           review/evidence artifacts
-```
+Start with the Scout sample or create a new scene. Drag to orbit, right-drag to pan, scroll to zoom. Pick a part to edit its transform, shape and color. Use Modify the current scene to send the preview with the next prompt. Manual edits save in the current Chrome profile. Export GLB to preserve an editable mesh copy.
 
-`.agents/skills/` is a generated compatibility/discovery cache, not a second source of truth.
+Scenes support up to 18 boxes, cylinders, cones, spheres or rings. The model produces validated shape data. Generated scripts are never executed. In Blender use File → Import → glTF 2.0 and choose the exported GLB. Inspect dimensions and scale before real-world use. This is a file handoff, with no live Blender control.
 
-## Core loop
+The app uses Windows Node.js and built-in SQLite. Studio ships as a local Three.js bundle with its license and readable source. To rebuild, use Three.js 0.188.0 and esbuild 0.28.2 to bundle studio.source.js into studio.js.
 
-```text
-repo → preflight → task selection → isolated agent branch/worktree
-→ work → verify → closeout → review card → human decision → resume
-```
-
-The branch policy is intentionally conservative: normal work happens on short-lived branches and pull requests target `main`. Protected-branch merges and other consequential actions remain human-gated. The old `develop` branch is retained only as legacy history and is not part of the active development path.
-
-## Development workflow
-
-Before changing code:
-
-```bash
-workshop doctor
-workshop skills select --task "describe the work you are about to do"
-bash scripts/verify.sh
-```
-
-During development, keep changes on an isolated branch and add tests alongside behavior. Open normal pull requests against `main`. Before opening or updating a PR:
-
-```bash
-workshop skills validate
-bash scripts/verify.sh
-python scripts/repo_cleanup.py --phase after
-```
-
-CI tests supported Python versions and runs the same local verification path.
-For compact logs, use `bash scripts/verify.sh --quiet` and
-`python scripts/repo_cleanup.py --phase after --quiet`. These modes retain
-warnings, failures, counts and exit status; JSON reports remain complete.
-
-## HyperKanban
-
-HyperKanban is a deterministic operational projection, not the sole source of truth. The current CLI supports validation, compact packets, card inspection, next-card selection, and evidence-gated completion.
-
-```bash
-workshop hk validate
-workshop hk next
-workshop hk show HK-002
-```
-
-## Repository instruction entrypoint
-
-Start with `me.md`. Tool-specific instruction files such as `AGENTS.md`, `CLAUDE.md`, `CODEX.md`, and Cursor rules are intentionally thin adapters that route back to it.
-
-## Status
-
-`main` contains the reviewed Python CLI, skill discovery/synchronization,
-HyperKanban validation and recovery, and the Windows/Debian USB test candidate.
-Windows PowerShell 5.1 startup, synthetic credential encryption and Debian 12/13 offline installation are tested;
-physical USB boot, firmware, WLAN and network rollback still need hardware tests.
-Unmerged deployment/runtime experiments remain separate from the accepted tools.
-
-For the rebuilt CLI's acceptance checks, generated-cache migration, state recovery,
-and explicit limits of security/release checks, see
-[Baseline QA and recovery](docs/operations/BASELINE_QA.md).

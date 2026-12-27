@@ -1,0 +1,14 @@
+import {choose} from './router.mjs'
+import assert from 'node:assert/strict'
+const inv=['gpt-oss:120b','gemma4:12b','gpt-oss:20b','qwen3-coder:30b','qwen2.5-coder:7b','llama3.2:3b'].map((name,i)=>({name,size:[65,8,14,19,5,2][i]*1e9}))
+const route=(kind,prompt='',gb=110,history=[])=>choose({kind,prompt},inv,gb*2**30,history).model
+assert.equal(route('Plan','complex'),'gpt-oss:120b')
+assert.equal(route('Plan','complex',40),'gpt-oss:20b')
+assert.equal(route('Review'),'qwen3-coder:30b')
+assert.equal(route('Scene'),'gemma4:12b')
+assert.equal(route('Ask','python'),'qwen2.5-coder:7b')
+assert.equal(route('Ask','hello'),'llama3.2:3b')
+assert.equal(route('Ask','python',110,[{model:'qwen2.5-coder:7b',status:'Failed'}]),'qwen3-coder:30b')
+assert.throws(()=>route('Plan','',5))
+console.log('8 routing tests passed')
+

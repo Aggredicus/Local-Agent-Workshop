@@ -1,0 +1,13 @@
+{
+  "name": "local-agent-workshop",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {"node": ">=22.13.0"},
+  "scripts": {
+    "build": "esbuild studio.source.js --bundle --minify --outfile=studio.js",
+    "test": "node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs",
+    "start": "node server.mjs"
+  },
+  "dependencies": {"three": "0.188.0"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}
