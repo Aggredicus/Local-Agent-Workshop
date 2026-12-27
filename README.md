@@ -25,7 +25,7 @@ The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/t
 
 Auto uses a task classification and a preference list in router.mjs. It estimates memory using 1.2 times the model file size plus 12 GiB of headroom, then penalizes failures in recent jobs of that type. It does not measure answer quality. The estimate is conservative and does not guarantee fit. Manual choices bypass this estimate.
 
-A short coding question favors Qwen2.5 Coder 7B. Reviews and patches favor Qwen3 Coder 30B. Planning favors GPT-OSS 20B, or 120B for complex planning when RAM permits. Simple chat favors Llama 3.2 3B. Geometry favors Gemma 4 12B. The model list changes as downloads finish. Some models may not support structured output. The current client accepts text only.
+A short coding question favors Qwen2.5 Coder 7B. Reviews and patches favor Qwen3 Coder 30B. Planning favors GPT-OSS 20B, or 120B for complex planning when RAM permits. Simple chat favors Llama 3.2 3B. Geometry favors Qwen3 Coder 30B. The model list changes as downloads finish. Some models may not support structured output. The current client accepts text only.
 
 Multiple models are used sequentially. Expert selection inside a mixture-of-experts model is handled by the model itself. On this CPU, cold starts and large generations may take minutes. Each job has 8,192 context tokens, a 2,048-token generation limit and a 30-minute timeout.
 
@@ -37,9 +37,9 @@ Closing Chrome leaves the worker running. For later overnight jobs, keep the PC 
 
 ## 3D Studio
 
-Start with the Scout sample or create a new scene. Drag to orbit, right-drag to pan, scroll to zoom. Pick a part to edit its transform, shape and color. Use Modify the current scene to send the preview with the next prompt. Manual edits save in the current Chrome profile. Export GLB to preserve an editable mesh copy.
+Start with the Scout sample or create a new scene. Drag to orbit, right-drag to pan, scroll to zoom. Pick a part to edit its transform, shape and color. Use Continue this design to send the preview with the next prompt. Manual edits save in the current Chrome profile. Export GLB to preserve an editable mesh copy.
 
-Scenes support up to 18 boxes, cylinders, cones, spheres or rings. The model produces validated shape data. Generated scripts are never executed. In Blender use File → Import → glTF 2.0 and choose the exported GLB. Inspect dimensions and scale before real-world use. This is a file handoff, with no live Blender control.
+Scenes support up to 36 parts including boxes, rounded boxes, capsules, cylinders, cones, spheres, rings and a procedural open hand. The model produces validated shape data. Generated scripts are never executed. In Blender use File → Import → glTF 2.0 and choose the exported GLB. Inspect dimensions and scale before real-world use. This is a file handoff, with no live Blender control.
 
 The app uses Windows Node.js and built-in SQLite. Studio ships as a local Three.js bundle with its license and readable source. To rebuild, use Three.js 0.188.0 and esbuild 0.28.2 to bundle studio.source.js into studio.js.
 
@@ -55,3 +55,11 @@ Before switching tools, record the objective, current branch and SHA, affected p
 4. Inspect the patch, download it and review it against the pinned revision. In a clean checkout use `git apply --check path/to/change.patch` and review the project tests before applying. Export a handoff to retain the base, path, prompt and result.
 
 Limits include unauthenticated GitHub API quotas, regular text up to 12,000 characters and 24 KB, one contiguous change, and 16,384 context tokens for this mode. The snapshot and prompt stay in local SQLite. Do not use for private files or secrets. No repository scripts, installs, pushes or PRs run automatically.
+
+### Live 3D revisions
+
+Use **Hand study** to explore a smooth, fixed-pose hand mesh. It is a procedural approximation with no joint rig, skin textures or nail detail. Export GLB for further sculpting in Blender.
+
+**Continue this design** sends the current part list, including manual edits, plus short excerpts of up to 12 recent turns to the local model. Uncheck it to start fresh. Enter submits and Shift+Enter adds a line. During generation, only complete validated parts appear. Refinements keep the camera in place. Use Fit view if new parts extend beyond the frame. Stop restores the prior design. A finished revision adds one undo step. View an earlier revision to branch from it. Summaries compare part slots, so reordered parts can appear as edits.
+
+Scene jobs use up to 16,384 context tokens and 6,144 generated tokens. Large revisions on a CPU can take minutes. Single-part designs appear when that part is complete. AI-generated geometry can still be inaccurate.
