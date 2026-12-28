@@ -623,7 +623,7 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }
@@ -636,6 +636,8 @@ function renderReport(j,same){
   if($('objective').value.trim()&&$('objective').value!==j.prompt&&!confirm('Replace the current project draft?'))return
   invalidate();forget()
   $('repo').value=r.repo;$('branch').value=r.branch;$('objective').value=j.prompt
+  const a=r.contract?.action
+  $('action').value=a?[a.file,a.control,a.result,a.expected].join(' | '):''
   $('criteria').value=(r.contract?.criteria||[]).map(c=>c.text).filter(t=>!j.prompt.includes(t)).join('\n')
   $('expected').value=r.expected||'';$('startProject').value='';$('allTargets').checked=false
   $('awake').checked=false;$('attempts').value=r.attempts;expected=r.base
@@ -646,7 +648,7 @@ function renderReport(j,same){
  const evidence=r.evidence||[]
  const artifact=r.commit?'Local commit':j.status==='Done'?'Patch proposed':'No completed patch'
  const failure=r.journal?.findLast(e=>e.kind==='failure')?.data?.cause
- $('outcome').textContent=artifact+' · '+(r.proof?'Selected checks passed · Outcome awaiting review':failure?'Stopped · '+failure:'Outcome unverified')
+ $('outcome').textContent=artifact+' · '+(r.proof?(r.proof.action?'Browser action and tests passed · Review remaining outcomes':'Selected checks passed · Outcome awaiting review'):failure?'Stopped · '+failure:'Outcome unverified')
  $('criteriaResults').replaceChildren(...(r.contract?.criteria||[]).map(c=>node('li',c.text)))
  $('checkList').replaceChildren(...evidence.map(e=>{
   const line=node('div'),name=e.stage==='Edit'?'Edit '+e.attempt:e.stage

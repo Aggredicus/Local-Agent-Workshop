@@ -223,6 +223,73 @@ export async function testProject(files,profile,signal){
   return {passed:false,log:(e.output||'Tests failed').slice(-3500)}
  }
 }
+export function parseAction(text=''){
+ if(text==='')return null
+ if(typeof text!=='string'||text.length>400)throw Error('Invalid browser action.')
+ const parts=text.split('|').map(s=>s.trim())
+ const [file,control,result,expected]=parts
+ if(parts.length!==4||!sourcePath(file)||!file.endsWith('.html')||![control,result].every(id=>/^[a-zA-Z][\w-]{0,63}$/.test(id))||!expected||expected.length>160)
+  throw Error('Use page.html | buttonID | resultID | exact text after click.')
+ return {file,control,result,expected}
+}
+
+// Serialized into a separate, network-disabled browser container. Candidate scripts
+// run only in the page. Only the fixed harness emits the final verdict.
+export async function clickCheck(chromium,files,rule,options={}){
+ const browser=await chromium.launch({headless:true,...options})
+ try{
+  for(const width of [390,1366]){
+   const page=await browser.newPage({viewport:{width,height:844},serviceWorkers:'block',acceptDownloads:false})
+   page.setDefaultTimeout(2400)
+   await page.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    let key
+    try{key=decodeURIComponent(url.pathname.slice(1))}catch{return route.abort()}
+    const type={html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',svg:'image/svg+xml',json:'application/json'}[key.split('.').at(-1)]
+    if(url.origin!=='https://law.invalid'||typeof type!=='string'||!Object.hasOwn(files,key))return route.abort()
+    return route.fulfill({contentType:type+'; charset=utf-8',body:files[key]})
+   })
+   await page.goto('https://law.invalid/'+rule.file)
+   const result=page.locator('#'+rule.result)
+   const message=detail=>({passed:false,detail:width+'px · '+detail})
+   if(await result.isVisible()&&(await result.innerText()).trim()===rule.expected)return message('Result was already present before click.')
+   try{
+    await page.locator('#'+rule.control).click()
+    await result.waitFor({state:'visible'})
+    const end=Date.now()+1800
+    while((await result.innerText()).trim()!==rule.expected){
+     if(Date.now()>=end)return message('Click did not produce the required text.')
+     await page.waitForTimeout(80)
+    }
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))return message('Horizontal overflow.')
+   }catch{return message('Control or result unavailable. Check IDs and click behavior.')}
+   await page.close()
+  }
+  return {passed:true,detail:'Click changed visible text at 390 and 1366px.'}
+ }finally{await browser.close()}
+}
+const runner="const payload=JSON.parse(require('node:fs').readFileSync(0,'utf8'));("+clickCheck.toString()+")(require('/opt/law/node_modules/playwright-core').chromium,payload.files,payload.rule).then(r=>process.stdout.write(JSON.stringify(r))).catch(()=>process.exit(1))"
+export async function behaviorTest(files,rule,signal){
+ const host=await dockerHost(signal)
+ const args=['--host',host]
+ const name='law-action-'+randomUUID()
+ let id
+ try{
+  id=(await command('docker',[...args,'image','inspect','--format','{{.Id}}','law-action:1'],{timeout:8000,signal})).toString().trim()
+  if(!/^sha256:[\da-f]{64}$/.test(id)||rule.image&&id!==rule.image)throw Error()
+ }catch{throw Error('Browser image unavailable or changed. Prepare law-action:1 and replan.')}
+ try{
+  const data=await command('docker',[...args,'run','--name',name,'--rm','--pull=never','--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=192','--memory=1g','--cpus=2','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=160m,mode=1777','--shm-size=128m','--env','HOME=/tmp','-i',id,'node','-e',runner],{input:JSON.stringify({files,rule}),timeout:45000,maxBuffer:8192,signal})
+  const result=JSON.parse(data.toString())
+  if(typeof result.passed!=='boolean'||typeof result.detail!=='string')throw Error()
+  return {...result,image:id}
+ }catch{
+  await command('docker',[...args,'rm','-f',name],{timeout:10000}).catch(()=>{})
+  signal.throwIfAborted()
+  throw Error('Docker browser check interrupted. Inspect the local browser image.')
+ }
+}
+
 export async function propose({project,paths,prompt,model,feedback,signal,ollama,metrics=()=>{}}){
  const schema={type:'object',additionalProperties:false,required:['edits'],properties:{edits:{type:'array',minItems:1,maxItems:12,items:{type:'object',additionalProperties:false,required:['path','before','after'],properties:{path:{type:'string',enum:paths},before:{type:'string'},after:{type:'string'}}}}}}
  const messages=[
@@ -253,10 +320,21 @@ export async function propose({project,paths,prompt,model,feedback,signal,ollama
  if(!complete||!output)throw Error('Incomplete local model response. Return a shorter set of edits.')
  try{return JSON.parse(output).edits}catch{throw Error('Invalid JSON. Return just the structured edits.')}
 }
-export async function runProject(spec,{report,checkpoint,generate=propose,test=testProject,signal,model,ollama,prompt}){
+export async function runProject(spec,{report,checkpoint,generate=propose,test=testProject,verify=behaviorTest,signal,model,ollama,prompt}){
  const {project,paths,profile,attempts}=spec
  checkPlan(project,paths,profile,attempts)
  const base=project.files
+ const action=spec.contract?.action
+ const assess=async(source,label)=>{
+  const start=Date.now()
+  report(label)
+  try{
+   const result=await verify(source,{...action,image:spec.actionImage},signal)
+   if(result.image)spec.actionImage=result.image
+   record(label,result.passed?'passed':'failed',start,{detail:result.detail,image:result.image})
+   return result
+  }catch(e){record(label,'interrupted',start);save();throw e}
+ }
  let files={...base,...spec.changes},feedback=spec.feedback||''
  const evidence=spec.evidence??=[]
  const record=(stage,status,start,details={})=>{
@@ -282,6 +360,12 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   const outcome=await check('Baseline')
   save()
   if(!outcome.passed&&/MODULE_NOT_FOUND|Cannot find package|ModuleNotFoundError|Missing script|ENOENT|command not found|: not found/i.test(outcome.log))throw Error('Missing baseline dependencies or test script. No installs run automatically.')
+  if(action){
+   if(!outcome.passed)throw Error('Repair the existing test failure separately before adding a browser action.')
+   const original=await assess(base,'Original action')
+   save()
+   if(original.passed)throw Error('The original already meets this browser check. Choose a distinguishing action.')
+  }
   spec.baseline=outcome.passed?'passed':'failed'
   feedback=outcome.passed?'Baseline passed.':'Fix this baseline failure too: '+outcome.log
   save()
@@ -291,9 +375,15 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   if(spec.needsCheck){
    const outcome=await check('Attempt '+spec.used)
    signal.throwIfAborted()
+   if(outcome.passed&&action){
+    const result=await assess(files,'Browser action')
+    outcome.passed=result.passed
+    outcome.log=result.detail
+    signal.throwIfAborted()
+   }
    if(outcome.passed){
     const patch=await diff(base,files,paths)
-    spec.proof=proofFor(spec,patch)
+    spec.proof={...proofFor(spec,patch),action:action?{...action,image:spec.actionImage}:null}
     save()
     report('Ready for review · '+paths.filter(p=>base[p]!==files[p]).length+' files changed')
     return patch
@@ -309,7 +399,7 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   const start=Date.now()
   let stats={}
   try{
-   const requirements=[prompt,...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
+   const requirements=[prompt,action?'Browser check: On '+action.file+' click #'+action.control+' to change #'+action.result+' to '+action.expected:'',...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
    const edits=await generate({project:{...project,files},paths,prompt:requirements,model,feedback,signal,ollama,metrics:m=>{stats=m}})
    signal.throwIfAborted()
    const candidate=revise(files,paths,edits)

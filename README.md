@@ -27,6 +27,10 @@ A fixed test generator adds an assertion to regressions.json. npm test checks th
 
 The updater checks the public ZIP against its GitHub digest and checks every replacement against the exact main Git tree. Only UI, version, regression data and documents are replaced. It backs up these files under %LOCALAPPDATA%\ForgeDesk\updates and restores them if startup fails. Reopen or refresh Chrome after installation. A failed update never rewinds GitHub. If interrupted during file copying, use the prior folder or extract the verified release to a fresh location. No guarantee of rollback after power loss.
 
+## Optional static browser verification
+
+Before disconnecting, review Browser.Dockerfile and the lockfile in this source checkout. Build a local image with `docker build -f Browser.Dockerfile -t law-action:1 .` using a clean checkout containing no secrets. The preparation step downloads Chromium and its dependencies. Run `node test-behavior.mjs --docker` to check it. In Repository, add an action such as `index.html | archive | result | Archived`. Use plain element IDs. The page must expose the new text after a real click, with no horizontal overflow at 390 or 1366 pixels. The worker tests the original first, pins the image ID and repeats on the candidate. Browser checks run in a separate disposable container without a network or host mounts. No model-supplied command is accepted. Use trusted static sites only. Servers, live APIs, external fonts and binary resources are outside this profile. This verifies one interaction. Review all remaining criteria yourself.
+
 ## Work without internet
 
 Launch **Local Agent Workshop.cmd** to start the worker and open Chrome. Bookmark http://127.0.0.1:17461/ in Chrome on the same PC. A bookmark needs a running worker. For sign-in startup create a shortcut to node.exe with the absolute path to launch.mjs followed by --check in the Windows Startup folder. Remove that shortcut to disable sign-in startup. The packaged interface loads locally. Start Ollama for inference and Docker for tests.

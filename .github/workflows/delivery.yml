@@ -47,6 +47,8 @@ jobs:
         run: |
           docker pull "$(node --input-type=module -e "import {image} from './project.mjs'; console.log(image)")"
           npm run test:docker
+          docker build -f Browser.Dockerfile -t law-action:1 .
+          node test-behavior.mjs --docker
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [windows, container]

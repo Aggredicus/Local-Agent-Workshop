@@ -3,7 +3,7 @@ import {contractFor,scopeReview,scopeWarning} from './scope.mjs'
 import {deliver,validate} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
 import {openGit,commitVerified,publish} from './continuity.mjs'
-import {digest,failureCause,projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
+import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
@@ -290,6 +290,8 @@ async function projects(req,send,q){
   const warning=scopeWarning(review,q.all===true)
   if(warning&&q.reviewedScope!==warning)throw Error('Review file selection. '+warning)
   const contract=contractFor(prompt,paths,profile,q.criteria)
+  contract.action=parseAction(q.action)
+  if(contract.action&&!Object.hasOwn(p.files,contract.action.file))throw Error('Select an indexed HTML page for the browser action.')
   const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected,contract}
   const after=q.after||null
   if(after){
@@ -429,11 +431,11 @@ const server=http.createServer(async(req,res)=>{
    const {writes,data_version}=revisionQuery.get()
     const revision=[epoch,writes,data_version].join('-')
     const same=req.url==='/state?revision='+revision
-    const board=same?undefined:sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed,json_extract(summary,'$.paths') paths,json_extract(summary,'$.profile') profile,json_extract(summary,'$.expected') expected,json_array_length(summary,'$.lessons') lessons FROM projects ORDER BY id DESC").all()
+    const board=same?undefined:sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed,json_extract(summary,'$.paths') paths,json_extract(summary,'$.profile') profile,json_extract(summary,'$.expected') expected,json_extract(summary,'$.contract.action') action,json_array_length(summary,'$.lessons') lessons FROM projects ORDER BY id DESC").all()
    for(const row of board||[]){
      const paths=JSON.parse(row.paths||'[]')
-     row.eligible=!!(row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
-     delete row.paths;delete row.profile;delete row.expected;delete row.lessons
+     row.eligible=!!(!row.action&&row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
+     delete row.action;delete row.paths;delete row.profile;delete row.expected;delete row.lessons
     }
     return send({revision,board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }

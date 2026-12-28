@@ -18,6 +18,7 @@ export function approvalFor(job,p,s,selector,model=job.model){
 export function validate(p,s,selector){
  ensure(p.repo===repo&&p.branch==='law-next'&&p.managed&&p.info?.remoteBase===p.base&&sha.test(p.base),'Refresh a clean LAW law-next branch first.')
  ensure(!s.after&&s.profile==='npm test'&&Number.isInteger(s.attempts)&&s.attempts>=1&&s.attempts<=4&&Array.isArray(s.paths)&&s.paths.length&&new Set(s.paths).size===s.paths.length&&s.paths.every(x=>allowed.includes(x)),'Choose independent UI work and npm test.')
+ ensure(!s.contract?.action,'Review custom action tasks locally before delivery.')
  ensure(!s.lessons?.length,'Overnight publication requires an independent task without saved lessons.')
  ensure(typeof selector==='string'&&/^[a-zA-Z][\w-]{0,60}$/.test(selector),'Enter the ID of an existing visible element.')
  ensure(p.files['index.html'].includes('id="'+selector+'"'),'Choose an existing element.')
