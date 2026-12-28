@@ -35,9 +35,9 @@ function command(binary,args,{input,timeout=30000,maxBuffer=limit,signal,env,cwd
   child.stdin?.end(input)
  })
 }
-const gitEnv=()=>({PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:tmpdir(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_ALLOW_PROTOCOL:'https',GCM_INTERACTIVE:'never'})
-const git=(cwd,args,input,signal)=>command('git',['-c','core.autocrlf=false','-c','core.hooksPath=.git/disabled',...args],{cwd,env:gitEnv(),input,signal,timeout:90000,maxBuffer:limit*2})
-function remote({repo,branch}){
+export const gitEnv=()=>({PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:tmpdir(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_ALLOW_PROTOCOL:'https',GCM_INTERACTIVE:'never'})
+export const git=(cwd,args,input,signal,extra={})=>command('git',['-c','core.autocrlf=false','-c','core.longpaths=true','-c','core.hooksPath=.git/disabled',...args],{cwd,env:{...gitEnv(),...extra},input,signal,timeout:90000,maxBuffer:limit*2})
+export function remote({repo,branch}){
  if(typeof repo!=='string'||!/^Aggredicus\/[\w-][\w.-]{0,99}$/i.test(repo)||typeof branch!=='string'||!/^[\w][\w./-]{0,99}$/.test(branch)||branch.includes('..')||branch.endsWith('/')||branch.includes('//'))throw Error('Choose an Aggredicus public repository and branch.')
  return 'https://github.com/'+repo+'.git'
 }
@@ -64,27 +64,7 @@ export async function scan({repo,branch},signal){
   const cwd=join(folder,'source.git')
   await git(folder,['clone','--bare','--single-branch','--no-tags','--depth=1','--template=','--branch',branch,url,'source.git'],undefined,signal)
   const base=(await git(cwd,['rev-parse','--verify','refs/heads/'+branch],undefined,signal)).toString().trim()
-  const names=(await git(cwd,['ls-tree','-rlz','HEAD'],undefined,signal)).toString().split('\0').filter(Boolean)
-  const blobs=[]
-  let size=0
-  for(const row of names){
-   const m=row.match(/^100(?:644|755) blob ([a-f0-9]{40})\s+(\d+)\t(.+)$/)
-   if(!m||!sourcePath(m[3])||+m[2]>350000)continue
-   blobs.push([m[1],m[3],+m[2]])
-   size+=+m[2]
-  }
-  if(!blobs.length||size>limit||blobs.length>2000)throw Error('Choose a project with 1–2,000 eligible text files totaling up to 12 MiB.')
-  const data=await git(cwd,['cat-file','--batch'],blobs.map(b=>b[0]).join('\n')+'\n',signal)
-  const files=Object.create(null)
-  let offset=0
-  for(const [hash,path,len] of blobs){
-   const end=data.indexOf(10,offset)
-   if(data.toString('utf8',offset,end)!==hash+' blob '+len)throw Error('Git snapshot incomplete.')
-   const text=data.toString('utf8',end+1,end+1+len)
-   if(!text.includes('\0')&&!text.includes('\ufffd'))files[path]=text
-   offset=end+len+2
-  }
-  return {repo,branch,base,total:names.length,files}
+  return await readRevision(cwd,{repo,branch,base},signal)
  }finally{rmSync(folder,{force:true,recursive:true,maxRetries:3})}
 }
 export function checkPlan(p,paths,profile,attempts){
@@ -257,4 +237,28 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   }
   save()
  }
+}
+
+export async function readRevision(cwd,{repo,branch,base},signal){
+  const names=(await git(cwd,['ls-tree','-rlz',base],undefined,signal)).toString().split('\0').filter(Boolean)
+  const blobs=[]
+  let size=0
+  for(const row of names){
+   const m=row.match(/^100(?:644|755) blob ([a-f0-9]{40})\s+(\d+)\t(.+)$/)
+   if(!m||!sourcePath(m[3])||+m[2]>350000)continue
+   blobs.push([m[1],m[3],+m[2]])
+   size+=+m[2]
+  }
+  if(!blobs.length||size>limit||blobs.length>2000)throw Error('Choose a project with 1–2,000 eligible text files totaling up to 12 MiB.')
+  const data=await git(cwd,['cat-file','--batch'],blobs.map(b=>b[0]).join('\n')+'\n',signal)
+  const files=Object.create(null)
+  let offset=0
+  for(const [hash,path,len] of blobs){
+   const end=data.indexOf(10,offset)
+   if(data.toString('utf8',offset,end)!==hash+' blob '+len)throw Error('Git snapshot incomplete.')
+   const text=data.toString('utf8',end+1,end+1+len)
+   if(!text.includes('\0')&&!text.includes('\ufffd'))files[path]=text
+   offset=end+len+2
+  }
+  return {repo,branch,base,total:names.length,files}
 }

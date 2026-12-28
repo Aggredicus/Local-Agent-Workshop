@@ -7,3 +7,4 @@ Acceptance — The total equals editable plus read-only. Filtering does not chan
 Current work — Public branch indexing, saved snapshots, bounded multi-file edits, Docker checks, opt-in lessons and per-role model preferences. Local checks covered routing, Chrome, a failed candidate followed by a passing repair, and checkpoint resume. Inspect GitHub Actions at the selected revision for release status.
 
 Remaining limits — Use only trusted public Aggredicus repositories. No private checkout, arbitrary shell, package installs or automatic patch publication. Reconcile the base commit before applying offline work. Review Legacy-review.md for the later evaluation plan.
+Git milestone in progress. Offline Git transaction tests passed. Next wire verified commits into the project worker and add local backlog controls before release.
