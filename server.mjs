@@ -351,6 +351,8 @@ async function work(){
  }
  finally{active=null;if(job.kind==='Project')wake()}
 }
+const epoch=Date.now().toString(36)
+const revisionQuery=sql('SELECT total_changes() AS writes, data_version FROM pragma_data_version')
 const server=http.createServer(async(req,res)=>{
  const send=(data,status=200,type='application/json')=>{
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff'})
@@ -365,12 +367,15 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.method==='GET'&&['/','/scope.mjs','/icons.js','/app.js','/studio.html','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)),200,req.url==='/'||req.url==='/studio.html'?'text/html':'text/javascript')
   if(req.headers['x-forge']!=='1')return send({},403)
-  if(req.method==='GET'&&req.url==='/state'){
+  if(req.method==='GET'&&(req.url==='/state'||req.url.startsWith('/state?revision='))){
    let inventory=[],ollamaOnline=false
    try{inventory=await cachedInventory();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
-   const board=sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
-   return send({board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+   const {writes,data_version}=revisionQuery.get()
+    const revision=[epoch,writes,data_version].join('-')
+    const same=req.url==='/state?revision='+revision
+    const board=same?undefined:sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
+   return send({revision,board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
