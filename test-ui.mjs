@@ -14,7 +14,7 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 const base='http://127.0.0.1:17590'
 mkdirSync(join(root,'rc'))
-for(const p of ['project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
+for(const p of ['continuity.mjs','project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
 writeFileSync(join(root,'rc/server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17590').replaceAll('11434','17591').replaceAll('os.freemem()','96*2**30'))
 const names=['qwen3-coder:30b','gemma4:12b','llama3.2:3b','devstral:24b','qwen2.5-coder:7b','gpt-oss:20b']
 let offline=false

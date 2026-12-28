@@ -5,7 +5,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='project-scan'?125000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(['project-scan','publish-review'].includes(path)?125000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -264,7 +264,7 @@ function renderJob(j,waiting,current,progress){
  if(!same){$('details').open=j.kind!=='Scene'&&j.prompt.length<500;$('request').textContent=j.prompt}
  $('waiting').classList.toggle('live',j.status==='Running')
  const ahead=waiting.findIndex(v=>v.id===j.id)+(current?1:0)
- $('waiting').textContent=j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
+ $('waiting').textContent=j.status==='Planned'?'In backlog · Start from the Repository board':j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
  $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.repository||j.project?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
  if(changed){
   if(j.status==='Running'){
@@ -278,7 +278,7 @@ function renderJob(j,waiting,current,progress){
  $('raw').hidden=!j.result||j.status!=='Done';$('raw').textContent=raw?'Formatted':'Plain text'
  $('raw').onclick=()=>{raw=!raw;$('raw').textContent=raw?'Formatted':'Plain text';renderText(j.result,!!(j.repository||j.project))}
  $('copy').hidden=!j.result;$('copy').onclick=()=>copyText(j.result)
- $('cancel').hidden=!['Queued','Running'].includes(j.status)
+ $('cancel').hidden=!['Planned','Queued','Running'].includes(j.status)
  $('pin').hidden=false;$('pin').setAttribute('aria-pressed',saved.has(j.id));$('pin').lastChild.textContent=saved.has(j.id)?'Saved':'Save'
  $('pin').onclick=()=>{
   if(saved.has(j.id))saved.delete(j.id);else saved.add(j.id)
@@ -388,6 +388,7 @@ $('cancel').onclick=async()=>{
 function updateState(state){
  const {jobs,free,available,live,sizes}=state
  cache=state
+ renderBoard()
  $('runtime').textContent='Version '+state.version+' · Local worker PID '+state.pid
  const sig=JSON.stringify([available,sizes])
  if($('model').dataset.key!==sig){
@@ -445,14 +446,14 @@ navigate()
 
 let projectIndex=null,targets=new Set(),projectBusy=false
 function invalidate(){
- projectIndex=null;$('resumeLaw').hidden=true;targets.clear();$('scopePanel').hidden=true
+ projectIndex=null;$('gitInfo').hidden=true;$('resumeLaw').hidden=true;targets.clear();$('scopePanel').hidden=true
  $('scanStatus').textContent='';$('useNotes').checked=false
 }
 for(const key of ['repo','branch'])$(key).addEventListener('input',invalidate)
 $('packet').addEventListener('change',invalidate)
 function updateTargets(){
  $('targetCount').textContent=targets.size+'/6 selected · '+[...targets].join(', ')
- $('runProject').disabled=!targets.size||projectBusy
+ $('planTask').disabled=$('runProject').disabled=!targets.size||projectBusy
  $('projectModel').textContent='Model · '+$('repoModel').value
 }
 function showFiles(){
@@ -491,22 +492,41 @@ $('resumeLaw').onclick=()=>{
 }
 $('scan').onclick=()=>scanBranch(false)
 $('cached').onclick=()=>scanBranch(true)
-async function scanBranch(offline){
+$('localGit').onclick=()=>scanBranch(true,true)
+$('syncGit').onclick=()=>scanBranch(false,true)
+async function scanBranch(offline,managed=false){
  invalidate()
  const {repo,branch}=target()
- $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('cached').disabled=$('scan').disabled=true
+ $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
-  const result=await api('project-scan',{repo,branch,offline})
+  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline})
   if(target().repo!==repo||target().branch!==branch)return
   projectIndex=result
+  $('chain').hidden=!managed
+  $('runProject').textContent=managed?'Queue local commit':'Queue project'
+  $('afterTask').replaceChildren(new Option('Use the displayed revision',''))
+  for(const item of cache.board.filter(x=>x.managed&&x.repo===repo&&x.branch===branch)){
+   const job=cache.jobs.find(j=>j.id===item.id)
+   if(job&&['Planned','Queued','Running'].includes(job.status))$('afterTask').append(new Option('#'+item.id+' · '+job.title,item.id))
+  }
+  if(managed){
+   const {ahead,behind,history,remoteBase}=result.info
+   $('gitInfo').hidden=false
+   $('distance').textContent='law-local · '+ahead+' ahead · '+behind+' behind '+branch+' @ '+remoteBase.slice(0,10)+(behind?' · Diverged. Both histories preserved. Resolve via review.':'')
+   $('commits').textContent=history||'No unpublished local differences.'
+   $('publishGit').hidden=!ahead
+   $('publishState').textContent=''
+  }
   $('resumeLaw').hidden=!result.handoff
-  $('scanStatus').textContent=(offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
+  $('scanStatus').textContent=(managed?(offline?'Local Git · last known remote · ':'Git refreshed · '):offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
   $('pathsFilter').value='';$('profile').replaceChildren(...result.profiles.map(v=>new Option(v,v)))
   $('scopePanel').hidden=false;$('projectError').textContent=''
   showFiles();showLessons()
- }catch(e){$('scanStatus').textContent=e.message}finally{$('cached').disabled=$('scan').disabled=false}
+ }catch(e){$('scanStatus').textContent=e.message}finally{$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=false}
 }
-$('runProject').onclick=async()=>{
+$('runProject').onclick=()=>submitProject(false)
+$('planTask').onclick=()=>submitProject(true)
+async function submitProject(planned){
  if(!projectIndex||projectBusy)return
  const {repo,branch,base}=projectIndex
  const prompt=$('objective').value.trim(),profile=$('profile').value
@@ -515,15 +535,15 @@ $('runProject').onclick=async()=>{
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
-  $('projectError').textContent='';go('task-'+result.id)
+  const result=await api('project-run',{repo,branch,base,planned,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }
 function renderReport(j,same){
  const r=j.project
  $('runReport').hidden=!r
  if(!r)return
- $('runSummary').textContent=(r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
+ $('runSummary').textContent=(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
  $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
  $('reportFile').onclick=()=>{
   const a=node('a');a.download='LAW-run-'+j.id+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({id:j.id,model:j.model,status:j.status,task:j.prompt,...r,result:j.result},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
@@ -547,4 +567,45 @@ function renderReport(j,same){
   }catch(e){notify(e.message)}
  }
  $('keepLesson').onclick=()=>save(true);$('dropLesson').onclick=()=>save(false)
+}
+function renderBoard(){
+ const jobs=new Map(cache.jobs.map(j=>[j.id,j]))
+ const rows=cache.board.map(x=>({...jobs.get(x.id),...x}))
+ const key=JSON.stringify(rows)
+ if($('board').dataset.key===key)return
+ $('board').dataset.key=key
+ $('boardCount').textContent=rows.length+' tasks'
+ $('board').replaceChildren()
+ for(const [name,states] of [['Backlog',['Planned']],['In progress',['Queued','Running']],['Review',['Done']],['Stopped',['Failed','Cancelled']]]){
+  const list=rows.filter(r=>states.includes(r.status))
+  const section=node('section')
+  section.append(node('h3',name+' · '+list.length))
+  for(const r of list){
+   const card=node('div'),open=node('button','#'+r.id+' · '+r.title)
+   open.onclick=()=>go('task-'+r.id)
+   card.append(open,node('small',r.repo.split('/').pop()+' / '+r.branch+' · '+(r.sha?r.sha.slice(0,10):r.status)+(r.predecessor?' · after #'+r.predecessor:'')))
+   if(r.status==='Planned'){
+    const start=node('button','Start #'+r.id)
+    start.onclick=async()=>{
+     try{await api('start-plan',{id:r.id});await refresh()}catch(e){notify(e.message)}
+    }
+    card.append(start)
+   }
+   section.append(card)
+  }
+  $('board').append(section)
+ }
+}
+$('publishGit').onclick=async()=>{
+ const p=projectIndex
+ if(!p?.managed)return
+ const {remoteBase,review,behind,ahead}=p.info
+ if(!confirm('Publish '+ahead+' reviewed commit(s) to public '+p.repo+' branch '+review+'? Check all diffs first. '+(behind?'Histories diverged. Resolve conflicts in GitHub. ':'')+'No target branch will be merged.'))return
+ $('publishGit').disabled=true
+ try{
+  const result=await api('publish-review',{repo:p.repo,branch:p.branch,base:p.base,remoteBase,review,allowDivergence:!!behind})
+  const a=node('a','Compare on GitHub')
+  a.href=result.url;a.target='_blank';a.rel='noopener noreferrer'
+  $('publishState').replaceChildren(a)
+ }catch(e){$('publishState').textContent=e.message}finally{$('publishGit').disabled=false}
 }

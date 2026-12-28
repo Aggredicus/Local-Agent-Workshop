@@ -55,7 +55,7 @@ export async function publish(root,p,signal){
  const dir=directory(root,p)
  return locked(dir,async()=>{
   const s=await status(dir)
-  if(!s.ahead||s.behind||s.base!==p.base||s.remoteBase!==p.remoteBase||p.review!==s.review)throw Error('Refresh Git and review the current local commits first.')
+  if(!s.ahead||s.behind&&p.allowDivergence!==true||s.base!==p.base||s.remoteBase!==p.remoteBase||p.review!==s.review)throw Error('Refresh Git and review the current local commits first.')
   if(await fetchHead(dir,p,signal)!==s.remoteBase)throw Error('GitHub moved. Refresh and reconcile before publishing.')
   try{
    await git(dir,['-c','credential.helper=manager','push','--no-verify','--no-follow-tags',remote(p),s.base+':refs/heads/'+s.review],undefined,signal)

@@ -158,3 +158,10 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #scanStatus,#targetCount,#projectError,#runSummary{overflow-wrap:anywhere}
 #projectError{color:#ffb497}#profile{display:block;margin-top:6px;width:100%}#priorNotes{font-size:14px;color:var(--muted)}
 #runLog{background:var(--bg);padding:10px}#reportFile{margin-top:14px}
+#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin-top:12px}
+#board section{background:var(--bg,#0b111b);border:1px solid #33465a;border-radius:12px;padding:12px;min-width:0;max-height:320px;overflow:auto}
+#board h3{margin:0;font-size:14px}
+#board section div{display:grid;gap:6px;margin-top:10px;overflow-wrap:anywhere}
+#board button{white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;text-align:left;height:auto}
+#gitInfo pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}
+#chain select{max-width:100%}

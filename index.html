@@ -75,7 +75,8 @@
 </div>
 <section id="repository" class="page" hidden>
 <div class="eyebrow">Repository</div><h1>Continue from Codex</h1>
-<p>Preview one file or scan an entire public Aggredicus project. No commits or pushes.</p>
+<p>Plan work locally, test changes and review commits before sharing.</p>
+<section class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div><div id="board"></div></section>
 <div id="resume" class="panel">
 <h2>1. Choose the source</h2>
 <label>Import a LAW handoff · optional<input type="file" accept=".json" id="packet"></label>
@@ -90,10 +91,14 @@
 </div><div class="panel" id="automation">
 <div class="line"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
 <p>Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
-<button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
+<div class="line"><button id="localGit" class="primary">Open local Git</button><button id="syncGit">Connect or refresh GitHub</button></div>
+<p>Connect once per public branch to save Git history. Local Git tasks commit after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
+<div id="gitInfo" hidden><p id="distance"></p><pre id="commits"></pre><button id="publishGit">Publish review branch</button><p id="publishState" role="status"></p></div>
+<h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
 <p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>
 <button id="resumeLaw" hidden>Load committed handoff into task</button><p id="scanStatus" role="status"></p>
 <div id="scopePanel" hidden>
+<label id="chain" hidden>Start from a preceding local task<select id="afterTask"></select></label>
 <label>Filter paths and symbols<input type="search" id="pathsFilter" placeholder="Search source, functions and tests"></label>
 <div id="fileList"></div><p id="targetCount"></p>
 <div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
@@ -104,7 +109,7 @@
 <div id="priorNotes"></div>
 <label class="tick"><input type="checkbox" id="useNotes">Include the reviewed lessons shown above</label>
 <p>Requires Docker Desktop in Linux mode and the pinned image in README. The selected tests run in fresh offline containers with no host mounts. Only run code you trust. Two-hour worker limit. No dependency installs, pushes or merges.</p>
-<div class="line"><button id="runProject" class="primary" disabled>Queue project</button><small id="projectModel"></small></div>
+<div class="line"><button id="runProject" class="primary" disabled>Queue project</button><button id="planTask" disabled>Save to backlog</button><small id="projectModel"></small></div>
 <p role="alert" id="projectError"></p>
 </div></div>
 </section>

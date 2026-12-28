@@ -4,7 +4,8 @@ Next task — In the Repository panel, add a visible summary of indexed, editabl
 
 Acceptance — The total equals editable plus read-only. Filtering does not change the totals. Show the summary for both sources and clear it on repository or branch change. No new network calls. Run npm test in the project workspace. The reviewer should also run npm run check in the complete checkout and check a narrow Chrome window.
 
-Current work — Public branch indexing, saved snapshots, bounded multi-file edits, Docker checks, opt-in lessons and per-role model preferences. Local checks covered routing, Chrome, a failed candidate followed by a passing repair, and checkpoint resume. Inspect GitHub Actions at the selected revision for release status.
+Current work — LAW now stores full managed Git history for a public branch and checkpoints verified edits on law-local. Use Repository → Open local Git. Use the board to plan and chain tasks. Refresh GitHub explicitly and review each change before publishing a topic branch.
 
-Remaining limits — Use only trusted public Aggredicus repositories. No private checkout, arbitrary shell, package installs or automatic patch publication. Reconcile the base commit before applying offline work. Review Legacy-review.md for the later evaluation plan.
-Git milestone in progress. Offline Git transaction tests passed. Next wire verified commits into the project worker and add local backlog controls before release.
+Checks — npm run check, npm run test:docker and a real offline npm test passed locally. Chrome pilot with scripted responses committed two linked tasks locally. Check Actions on the selected SHA for release evidence. Credentialed push requires separate verification.
+
+Limits — Public Aggredicus repositories only. No arbitrary shell, automatic installs or automatic merges. GitHub remains authoritative for online releases. Resolve divergence through a reviewed merge commit that includes the local branch. Keep the history intact.

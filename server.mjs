@@ -1,3 +1,4 @@
+import {openGit,commitVerified,publish} from './continuity.mjs'
 import {scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
@@ -116,7 +117,9 @@ function wake(){
  child.stdout.on('data',chunk=>{if(awakeProcess===child&&chunk.toString().includes('ready'))power='active'})
 }
 async function repositoryJob(job,signal){
- const row=sql('SELECT source,progress FROM projects WHERE id=?').get(job.id)
+ const row=sql('SELECT source,progress,summary FROM projects WHERE id=?').get(job.id)
+ const summary=JSON.parse(row.summary)
+ const saveSummary=()=>sql('UPDATE projects SET summary=? WHERE id=?').run(JSON.stringify(summary),job.id)
  const spec={...JSON.parse(row.progress),project:JSON.parse(row.source)}
  const report=(phase,details='')=>{
   const entry=new Date().toISOString()+'  '+phase+'\n'+(details?details+'\n':'')
@@ -124,16 +127,43 @@ async function repositoryJob(job,signal){
   active.phase=phase;active.partial+=entry;active.updated=Date.now()
  }
  const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
+ if(summary.managed&&!spec.used&&!spec.baseline){
+  const latest=await openGit(root,spec.project,false,signal)
+  if(summary.after){
+   const previous=sql('SELECT summary,status FROM projects JOIN jobs USING(id) WHERE id=?').get(summary.after)
+   if(previous?.status!=='Done'||JSON.parse(previous.summary).commit!==latest.base)throw Error('Predecessor did not finish at the current local head. Review the board before continuing.')
+   checkPlan(latest,spec.paths,spec.profile,spec.attempts)
+   spec.project=latest
+   summary.base=latest.base
+   summary.indexed=Object.keys(latest.files).length
+   sql('UPDATE projects SET source=?,summary=? WHERE id=?').run(JSON.stringify(latest),JSON.stringify(summary),job.id)
+  }else if(latest.base!==spec.project.base)throw Error('Local Git moved. Reopen the branch and review scope before retrying.')
+ }
  report('Pinned '+spec.project.base.slice(0,12)+' · '+job.model+' · '+spec.paths.length+' editable files')
- return runProject(spec,{report,checkpoint,signal,model:job.model,ollama,prompt:job.prompt})
+ const patch=await runProject(spec,{report,checkpoint,signal,model:job.model,ollama,prompt:job.prompt})
+ if(summary.managed){
+  const progress=JSON.parse(sql('SELECT progress FROM projects WHERE id=?').get(job.id).progress)
+  summary.commit=await commitVerified(root,spec.project,progress,job.id,signal)
+  saveSummary()
+  report('Committed locally · '+summary.commit)
+ }
+ return patch
 }
 async function projects(req,send,q){
  try{
+  if(req.url==='/publish-review')return send(await publish(root,q,AbortSignal.timeout(100000)))
+  if(req.url==='/start-plan'){
+   if(!sql("UPDATE jobs SET status='Queued',due=? WHERE id=? AND kind='Project' AND status='Planned'").run(Date.now(),q.id).changes)throw Error('This task is no longer in the backlog.')
+   wake()
+   return send({ok:true})
+  }
   if(req.url==='/project-scan'){
    if(scanning)return send({error:'A repository scan is already running.'},409)
    scanning=true
    try{
-    if(q.offline===true){
+    if(q.managed===true){
+     indexed=await openGit(root,q,q.online===true,AbortSignal.timeout(110000))
+    }else if(q.offline===true){
      const row=sql('SELECT data FROM offline WHERE repo=? AND branch=?').get(q.repo,q.branch)
      if(!row)throw Error('Scan this branch online once to save a local snapshot.')
      indexed={...JSON.parse(row.data),offline:true}
@@ -141,7 +171,7 @@ async function projects(req,send,q){
      indexed=await scan(q,AbortSignal.timeout(120000))
      sql('INSERT OR REPLACE INTO offline VALUES(?,?,?)').run(indexed.repo,indexed.branch,JSON.stringify(indexed))
     }
-    return send({...describe(indexed),offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
+    return send({...describe(indexed),info:indexed.info,managed:!!indexed.managed,offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
    }finally{scanning=false}
   }
   if(req.url==='/project-lesson'){
@@ -156,17 +186,24 @@ async function projects(req,send,q){
   const {paths,profile,attempts,prompt,model,due}=q
   checkPlan(p,paths,profile,attempts)
   if(typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)||!Number.isSafeInteger(due)||due>Date.now()+86400000||due<Date.now()-120000)throw Error('Check model, instructions and start time (within 24 hours).')
-  if(!!p.offline!==q.offline)throw Error("Refresh the selected source.")
+  if(!!p.managed!==!!q.managed||!!p.offline!==q.offline)throw Error("Refresh the selected source.")
   if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
   const lessons=q.lessons===true?lessonsFor(p.repo).filter(l=>l.profile===profile).slice(0,3):[]
   if(typeof q.expected!=='string'||q.expected.length>200)throw Error('Expected text is too long.')
   const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected}
-  const summary={...data,offline:!!p.offline,repo:p.repo,branch:p.branch,base:p.base,total:p.total,indexed:Object.keys(p.files).length}
+  const after=q.after||null
+  if(after){
+   const prior=sql("SELECT summary FROM projects WHERE id=?").get(after)
+   const r=prior&&JSON.parse(prior.summary)
+   if(!p.managed||!Number.isSafeInteger(after)||!r?.managed||r.repo!==p.repo||r.branch!==p.branch)throw Error('Select a preceding Git task on this branch.')
+  }
+  const summary={...data,after,managed:!!p.managed,offline:!!p.offline,repo:p.repo,branch:p.branch,base:p.base,total:p.total,indexed:Object.keys(p.files).length}
   db.exec('BEGIN')
   let id
   try{
    id=sql("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Project',?,?,'',?,'Queued')").run(model,prompt,due).lastInsertRowid
    sql('INSERT INTO projects(id,source,progress,summary,awake) VALUES(?,?,?,?,?)').run(id,JSON.stringify(p),JSON.stringify(data),JSON.stringify(summary),q.awake===true?1:0)
+   if(q.planned===true)sql("UPDATE jobs SET status='Planned' WHERE id=?").run(id)
    db.exec('COMMIT')
   }catch(e){db.exec('ROLLBACK');throw e}
   wake()
@@ -177,7 +214,7 @@ async function projects(req,send,q){
 let active
 async function work(){
  if(active)return
- const job=sql("SELECT * FROM jobs WHERE status='Queued' AND due<=? ORDER BY due,id LIMIT 1").get(Date.now())
+ const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') WHERE j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
  if(!job)return
  const controller=new AbortController()
  active={id:job.id,controller,started:Date.now(),partial:'',phase:job.pkg?'Checking npm':'Waiting for model'}
@@ -277,7 +314,8 @@ const server=http.createServer(async(req,res)=>{
    let inventory=[],ollamaOnline=false
    try{inventory=await installed();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
-   return send({preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+   const board=sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
+   return send({board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
@@ -309,7 +347,7 @@ const server=http.createServer(async(req,res)=>{
    else sql('DELETE FROM defaults WHERE role=?').run(role)
    return send({ok:true})
   }
-  if(req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
+  if(req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{
@@ -330,7 +368,7 @@ const server=http.createServer(async(req,res)=>{
    download(model);return send({ok:true})
   }
   if(req.url==='/cancel'){
-   sql("UPDATE jobs SET status='Cancelled' WHERE id=? AND status IN ('Queued','Running')").run(id)
+   sql("UPDATE jobs SET status='Cancelled' WHERE id=? AND status IN ('Queued','Running','Planned')").run(id)
    if(active?.id===id)active.controller.abort();wake()
    return send({ok:true})
   }
