@@ -249,3 +249,16 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #verdict{padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 #pause{margin-inline-start:auto;min-height:32px;padding:6px 10px}
 @media(max-width:560px){#activity{flex:1 1 42%}.subbar{flex-wrap:wrap}#verdict .line{align-items:stretch;flex-direction:column}}
+.startPaths{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0 0 25px}
+.startPaths section{border-left:3px solid #526279;padding:4px 14px;display:flex;flex-direction:column;align-items:start}
+.startPaths section:first-child{border-color:var(--accent)}
+.startPaths h3{margin:0}
+.startPaths p{color:var(--muted);font-size:14px;flex:1;margin:5px 0 12px}
+#recap{border-block:1px solid var(--line);margin:12px 0 16px;padding:12px 0}
+#metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:10px}
+#metrics strong{display:block;font-size:clamp(21px,3vw,28px);font-weight:550;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#metrics small{display:block;line-height:1.35}
+#reviewNext,#metrics div:first-child strong,#board [data-outcome="Accepted"]{color:var(--accent)}
+#reviewNext{font-weight:600;font-size:14px}
+#board :is([data-outcome="Needs review"],[data-outcome="Needs edits"],[data-outcome="Unmet"]){color:#ffd28f}
+@media(max-width:640px){.startPaths{grid-template-columns:1fr;gap:20px}.startPaths button{width:100%}#metrics{gap:6px}#metrics small{font-size:12px;overflow-wrap:anywhere}}

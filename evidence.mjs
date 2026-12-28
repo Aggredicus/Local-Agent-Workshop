@@ -76,7 +76,15 @@ export function evidenceStore(db){
    return saved&&row.summary.modelDigest?[{model:row.model,digest:row.summary.modelDigest,accepted:saved.accepted}]:[]
   })
  }
- return {decision,review,lesson,lessons,history}
+ function recent(){
+  const rows=sql("SELECT id FROM jobs JOIN projects USING(id) WHERE status IN ('Done','Failed','Cancelled') AND json_extract(summary,'$.repo')!='sample.invalid/repair' AND json_extract(summary,'$.delivery') IS NULL ORDER BY id DESC LIMIT 20").all()
+  return rows.map(({id})=>{
+   const row=read(id),review=decision(id,row)
+   const outcome=row.status!=='Done'?row.status:!review.reviewKey?'Unverified':!review.decision?'Needs review':review.decision.accepted?'Accepted':review.decision.edited?'Needs edits':'Unmet'
+   return {id,outcome,seconds:review.decision?.seconds||0,ms:row.evidence.reduce((n,e)=>n+(Number.isFinite(e.ms)?e.ms:0),0)}
+  })
+ }
+ return {decision,review,lesson,lessons,history,recent}
 }
 
 export function sample(){

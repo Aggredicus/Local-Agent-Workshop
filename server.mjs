@@ -474,6 +474,10 @@ const server=http.createServer(async(req,res)=>{
      row.eligible=!!(!row.action&&row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
      delete row.action;delete row.paths;delete row.profile;delete row.expected;delete row.lessons
     }
+    if(board){
+     const history=new Map(reviews.recent().map(r=>[r.id,r]))
+     for(const row of board)Object.assign(row,history.get(row.id))
+    }
     const technique=activeRules(db)
     return send({revision,technique:technique.keys.length?technique.seq:0,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }

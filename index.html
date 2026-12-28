@@ -83,7 +83,7 @@
 <section id="repository" class="page" hidden>
 <div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
 <section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
-<div id="board"></div></section>
+<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div></div><div id="board"></div></section>
 <div id="resume" class="panel">
 <div class="line"><h2>Project source</h2><button id="importPacket" data-icon="download">Import handoff</button></div>
 <input type="file" accept=".json" id="packet" hidden>
@@ -92,7 +92,11 @@
 <div id="setupResults" role="status" aria-live="polite"></div>
 <div id="prepareImage" hidden><code id="pullImage"></code><button id="copyImage">Copy command</button></div>
 </div>
-<div class="line"><button id="sample">Try a sample repair</button><button id="pickFolder" class="primary">Choose Git folder on this PC</button><small>Trusted local repository · committed files only · no publication</small></div>
+<div class="startPaths">
+<section><h3>From this PC</h3><p>Start with a trusted Git folder. Uncommitted work stays in place. No publication.</p><button id="pickFolder" class="primary">Choose Git folder</button></section>
+<section><h3>First time here?</h3><p>Repair a count formatter and review its tests. No personal files needed.</p><button id="sample">Try a sample repair</button></section>
+</div>
+<h3>Reopen a project or connect to GitHub</h3>
 <div class="line"><label>Repository name or local ID<input id="repo" value="Aggredicus/Local-Agent-Workshop" placeholder="owner/repository" spellcheck="false"></label><label>Branch<input id="branch" value="law-next" spellcheck="false"></label></div>
 <button id="approveRepo" hidden>Approve repository on this PC</button>
 <div class="sourceChoices">
@@ -159,7 +163,8 @@
 </main></div>
 <dialog id="guide"><form method="dialog"><div class="line"><h2>Using Workshop</h2><button aria-label="Close help" data-icon="x">Close</button></div>
 <p id="runtime"></p><p>One job runs at a time, even after Chrome closes. Keep Windows awake and Ollama running. Reopen Workshop after restarting Windows.</p>
-<p>Use the repository tab to preview source before requesting a patch. Download a handoff to resume work in another tool.</p>
+<p>Open Repository to try the sample repair, select a Git folder or reopen an offline project. Review a checked patch before applying it. Pausing prevents new starts. Cancel a running task separately.</p>
+<p>If an installation is interrupted, see Recovery in README before restarting. Keep your existing folder and private backups.</p>
 <p>Saved tasks and temporary drafts belong to this Chrome profile. Task history is stored in the local SQLite database.</p>
 <p><kbd>Ctrl K</kbd> Open composer &nbsp; <kbd>Ctrl Enter</kbd> Queue draft</p><p><kbd>/</kbd> Search history &nbsp; <kbd>Esc</kbd> Close drawer</p>
 </form></dialog><div id="toast" role="status" hidden></div>

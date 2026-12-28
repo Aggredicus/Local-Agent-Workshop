@@ -580,7 +580,7 @@ $('checkSetup').onclick=async()=>{
  $('prepareImage').hidden=true
  results.textContent='Checking local tools and models…'
  try{
-  const {git,engine,prepared,problem,image,models}=await api('project-setup',{})
+  const {git,engine,prepared,problem,image,models,browser}=await api('project-setup',{})
   const list=node('ul')
   const add=(ok,name,detail)=>{
    const line=node('li')
@@ -592,6 +592,7 @@ $('checkSetup').onclick=async()=>{
   add(git,'Git',git?'Available':'Install Git for Windows and reopen Workshop.')
   add(engine,'Docker',engine?'Local Linux engine available':problem)
   if(engine)add(prepared,'Test image',prepared?'Available offline':problem)
+  if(engine)add(browser,'Browser',browser?'Optional action image installed':'Optional · Prepare law-action:1 for browser checks. See README.')
   results.replaceChildren(list)
   if(engine&&!prepared){
    $('pullImage').textContent='docker pull '+image
@@ -779,12 +780,28 @@ let boardKey=''
 function renderBoard(){
  const jobs=new Map(cache.jobs.map(j=>[j.id,j]))
  const rows=cache.board.map(x=>({...jobs.get(x.id),...x}))
- const key=JSON.stringify(rows.map(r=>[r.id,r.status,r.delivery,r.sha,r.due,r.status==='Queued'?queueLabel(r,jobs).label:'']))
+ const key=JSON.stringify(rows.map(r=>[r.id,r.status,r.outcome,r.seconds,r.ms,r.delivery,r.sha,r.due,r.status==='Queued'?queueLabel(r,jobs).label:'']))
  if(boardKey===key)return
  boardKey=key
  const focus=$('board').contains(document.activeElement)?document.activeElement.id:''
  $('boardPanel').hidden=!rows.length
  $('boardCount').textContent=rows.length+' tasks'
+ const recent=rows.filter(r=>r.outcome)
+ $('recap').hidden=!recent.length
+ if(recent.length){
+  const accepted=recent.filter(r=>r.outcome==='Accepted')
+  const pending=recent.filter(r=>r.outcome==='Needs review')
+  const attention=recent.filter(r=>['Needs edits','Failed','Unmet'].includes(r.outcome))
+  const stats=[[accepted.length+' / '+recent.length,'Accepted unchanged'],[pending.length,'Awaiting review'],[attention.length,'Needs attention']]
+  $('metrics').replaceChildren(...stats.map(([value,label])=>{
+   const box=node('div');box.append(node('strong',value),node('small',label));return box
+  }))
+  const time=recent.reduce((sum,r)=>sum+r.seconds,0)
+  $('reviewWindow').textContent='Latest '+recent.length+' finished projects · '+time+' s recorded review time · Includes cancellations and unverified runs'
+  const next=pending.at(-1)||attention[0]
+  $('reviewNext').hidden=!next
+  if(next){$('reviewNext').href='#task-'+next.id;$('reviewNext').textContent=(pending.length?'Review #':'Inspect #')+next.id+' →'}
+ }
  $('board').replaceChildren()
  for(const [name,states] of [['Backlog',['Planned']],['In progress',['Queued','Running','Installing']],['Review',['Done']],['Stopped',['Failed','Cancelled']]]){
   const list=rows.filter(r=>states.includes(r.status))
@@ -802,6 +819,11 @@ function renderBoard(){
     const time=node('time',label)
     time.dateTime=new Date(r.due).toISOString();time.dataset.queue=status
     card.append(time)
+   }
+   if(r.outcome){
+    const verdict=node('small',r.outcome+(r.ms?' · '+(r.ms/1000).toFixed(1)+' s measured':''))
+    verdict.dataset.outcome=r.outcome
+    card.append(verdict)
    }
    if(r.delivery)card.append(node('small','Overnight · '+r.delivery))
    if(r.status==='Planned'){

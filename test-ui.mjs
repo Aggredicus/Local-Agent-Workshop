@@ -73,7 +73,7 @@ try{
  const shot=async n=>{
  if(['desktop','models','repository'].includes(n))await regression()
  await p.screenshot({path:join(root,n+'.png')})
- if(['desktop','models','answer','repository','home390','queue1366','queue390','scope390','studio-rc','studio-mobile'].includes(n)){
+ if(['desktop','models','answer','repository','home390','queue1366','queue390','scope390','recap','studio-rc','studio-mobile'].includes(n)){
   await p.evaluate(axe.source)
   const issues=await p.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>n.target)]))
   if(issues.length){console.log('Accessibility',n,JSON.stringify(issues));errors.push(n+' accessibility')}
@@ -226,6 +226,12 @@ try{
  await p.click('#recordReview')
  await p.waitForFunction(()=>document.querySelector('#outcome').textContent.includes('Accepted without edits'))
  assert.ok((await api('job/'+planned.id)).project.decision.accepted)
+ await p.click('a[href="#repository"]')
+ await p.waitForSelector('#metrics strong')
+ assert.match(await p.innerText('#metrics'),/1 \/ 1/)
+ await p.setViewportSize({width:390,height:844})
+ await shot('recap')
+ await p.setViewportSize({width:1366,height:850})
  await p.click('#new');await p.waitForSelector('#prompt')
  await p.click('#help');await p.waitForSelector('#runtime');await p.keyboard.press('Escape')
  await p.click('#model');await p.keyboard.press('Escape')

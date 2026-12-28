@@ -208,7 +208,7 @@ async function dockerHost(signal){
 }
 export async function projectSetup(signal){
  const gitCheck=command('git',['--version'],{env:gitEnv(),timeout:5000,signal}).then(()=>true,()=>false)
- let engine=false,prepared=false,problem=''
+ let engine=false,prepared=false,problem='',browser=false
  try{
   const host=await dockerHost(signal)
   const inspect=args=>command('docker',['--host',host,...args],{timeout:5000,signal,maxBuffer:16384})
@@ -218,11 +218,12 @@ export async function projectSetup(signal){
    if(!engine)problem='Switch Docker Desktop to Linux containers.'
   }catch{problem='Start Docker Desktop and check engine permissions.'}
   if(engine){
+   browser=await inspect(['image','inspect','--format','{{.Id}}','law-action:1']).then(v=>/^sha256:[0-9a-f]{64}$/.test(v.toString().trim()),()=>false)
    try{await inspect(['image','inspect','--format','{{.Id}}',image]);prepared=true}
    catch{problem='Prepare the pinned test image while online. Run the command below in PowerShell.'}
   }
  }catch(e){problem=signal.aborted?'Docker setup check timed out.':e.message}
- return {git:await gitCheck,engine,prepared,problem,image}
+ return {git:await gitCheck,engine,prepared,problem,image,browser}
 }
 export async function testProject(files,profile,signal){
  const argv=profile==='protected node test'?['node','--test','law-holdout.test.mjs']:commands[profiles.indexOf(profile)]
