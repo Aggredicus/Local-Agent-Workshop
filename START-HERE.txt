@@ -12,6 +12,16 @@ Start here
 5. Try Ask, then use the follow-up box on the result. Use the question
    mark in the header for shortcuts and the active worker process ID.
 
+Before upgrading
+
+Stop the local worker and back up your private history and Git data.
+From the extracted application in PowerShell, run
+  node maintenance.mjs backup D:\LAW-private-copy
+Use a fresh private directory on an encrypted disk with an existing parent.
+To restore to a new folder without overwriting any current data, run
+  node maintenance.mjs restore-copy D:\LAW-private-copy D:\LAW-restored
+See README.md for limits, reopening the restored copy and release checks.
+
 Offline projects
 
 In Repository choose Check setup. Resolve any missing local tools, then
