@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.5.0-rc.1    Windows release candidate
+LOCAL AGENT WORKSHOP    0.5.0-rc.2    Windows release candidate
 
 Start here
 
@@ -18,7 +18,12 @@ Connect or refresh GitHub once in Repository, then use Open local Git.
 Git mode commits passing edits locally. Patch-only mode has no commits.
 Review all changes before publishing. See README for Docker preparation.
 
-Updating
+Recovery and updating
+
+For a failed project, open its run report. Replan copies the request into
+a draft. Reopen the source and confirm the files and current revision.
+Attempts count model requests. A missing Docker engine is a setup issue.
+Review the board before retrying any task with a public PR or commit.
 
 Wait for downloads and running tasks to finish. Quit the old worker before
 starting a different build. Closing a browser window leaves jobs running.
@@ -38,9 +43,11 @@ Operating limits
 This version is for one trusted Windows user on localhost. Do not expose
 port 17461 or Ollama to your network. Task history is stored in plain text.
 Model downloads, npm lookups and GitHub previews require internet access.
-Use only public Aggredicus repositories for the repository preview.
-The program checks one suggested edit in isolation. Review and test it
-yourself before applying it to a project.
+Use trusted public GitHub projects only. Outside Aggredicus, approve the
+exact repository in Windows first. This grants no permission to publish.
+A single-file preview checks a proposed patch in isolation. Project mode
+tests selected source in Docker. Check all diffs and run full project tests
+before merging. Never authorize a public release for confidential work.
 
 If a job stops, check that Ollama is running and your PC is awake. Review
 the task status before retrying. For startup failures, see

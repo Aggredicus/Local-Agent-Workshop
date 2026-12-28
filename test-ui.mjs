@@ -105,7 +105,7 @@ try{
  await p.click('a[href="#repository"]');await shot('repository')
  for(const rule of JSON.parse(readFileSync('regressions.json','utf8')))assert.ok(checked.has(rule.id),'Element was never visible during regression test: '+rule.id)
  const db=new DatabaseSync(join(root,'ForgeDesk/jobs.sqlite'))
- const source={repo:'Aggredicus/Local-Agent-Workshop',branch:'law-next',base:'a'.repeat(40),total:2,files:{'LAW-HANDOFF.md':'Resume cached work','example.js':'const flag=true'}}
+ const source={repo:'Aggredicus/Local-Agent-Workshop',branch:'law-next',base:'a'.repeat(40),total:3,files:{'helper.js':'const b=true','LAW-HANDOFF.md':'Resume cached work','example.js':'const flag=true'}}
  db.prepare('INSERT INTO offline VALUES(?,?,?)').run(source.repo,source.branch,JSON.stringify(source))
  const addProject=(status,due,after=null,title='Show project status')=>{
   const id=db.prepare("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Project','auto',?,'',?,?)").run(title,due,status).lastInsertRowid
@@ -120,6 +120,8 @@ try{
  const later=addProject('Queued',future+3600000,null,'LongProjectTitle'.repeat(8))
  db.close()
  const before=await api('state')
+ const denied=await api('project-scan',{repo:'unapproved-example/fixture',branch:'main',offline:true})
+ assert.match(denied.error,/Approve repository/)
  const minimal=await api('state?revision='+before.revision)
  assert.ok(!minimal.jobs&&!minimal.board)
  await p.clock.setFixedTime(new Date(future+1000))
@@ -148,14 +150,16 @@ try{
  await p.click('#resumeLaw')
  assert.equal(await p.inputValue('#objective'),'Resume cached work')
  assert.equal(await p.locator('#fileList input:disabled').count(),1)
+ const deniedScope=await api('project-run',{repo:source.repo,branch:source.branch,base:source.base,offline:true,managed:false,planned:true,paths:['example.js'],profile:'node --test',attempts:2,expected:'',model:'auto',all:true,prompt:'Use example.js and helper.js',due:Date.now()})
+ assert.match(deniedScope.error,/Review file selection/)
  await p.fill('#objective','Change example.js. Preserve all checks.')
  await p.click('#useNamed')
  assert.equal(await p.isChecked('#allTargets'),false)
- assert.equal(await p.isChecked('#fileList input:enabled'),true)
+ assert.equal(await p.isChecked('#fileList label:has-text("example.js") input'),true)
  await p.click('#clearFiles')
- await p.check('#fileList input:enabled')
+ await p.check('#fileList label:has-text("example.js") input')
  assert.match(await p.innerText('#targetCount'),/example.js/)
- const summary='2 indexed · 1 editable · 1 read-only'
+ const summary='3 indexed · 2 editable · 1 read-only'
  assert.equal(await p.innerText('#fileSummary'),summary)
  await p.fill('#pathsFilter','example.js')
  assert.equal(await p.locator('#fileList input').count(),1)

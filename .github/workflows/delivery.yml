@@ -23,9 +23,9 @@ jobs:
       - run: npm run check
       - run: ./package-windows.ps1
       - uses: actions/upload-artifact@v4
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)
         with:
-          retention-days: 1
+          retention-days: 7
           name: windows-${{ github.sha }}
           path: dist/*
           if-no-files-found: error

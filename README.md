@@ -1,11 +1,23 @@
 # Local Agent Workshop
 
-This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
+Local Agent Workshop runs a private task queue on a Windows PC. Ask questions, review code, plan changes and prepare patches using models installed in Ollama. Project mode tests multi-file edits in a network-disabled container. Keep the patch or save passing changes on a separate local Git branch.
+
+**[Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) · [Setup and recovery](START-HERE.txt) · [Development checklist](Development-checklist.md)**
+
+The source branch and packaged preview can differ. Check the version in Help. Install Node.js, Google Chrome and Ollama separately. Repository work also requires Git. Multi-file test runs require Docker Desktop in Linux mode. Keep history private on a trusted Windows account.
+
+### First project
+
+1. In Repository, enter a public GitHub owner/repository and branch. Outside the built-in Aggredicus scope, select **Approve repository on this PC**. Check the exact name in Windows. Approval is saved locally. Only use projects you trust.
+2. **Connect or refresh GitHub** saves Git history. **Scan public branch** saves a filtered snapshot for patch-only work. Once prepared, reopen that source offline.
+3. Include editable file names in the task. **Select named files** suggests exact indexed paths from the request. Review the selection. Only enable the all-files option if every file must change.
+4. Choose a check and attempt limit. Queue the project or save it to the backlog. Follow its scheduled time and predecessor on the board.
+5. Inspect the patch, measured checks and rejected edits. **Replan project** copies the request into a new draft without carrying over approvals. Review all outgoing commits before approving a public push.
 
 ## Overnight delivery for LAW
 
 1. Run the current Windows preview. Start Ollama and Docker with the pinned image. Connect or refresh Aggredicus/Local-Agent-Workshop on law-next. Both online branches must start with matching trees. Use a clean local Git head.
-2. Choose app.js, index.html or workshop.css and npm test. Set the exact new visible text (4 to 120 characters) and a start time. Save an independent task to the backlog. Use an existing element ID visible on Workspace, Repository or Models in the desktop Chrome suite. A simple example is a new label for the scan button, whose ID is scan.
+2. Choose app.js, index.html or workshop.css and npm test. Set the exact new visible text (4 to 120 characters) and a start time. Save an independent task to the backlog. Use an existing element ID visible on Workspace, Repository or Models in the desktop Chrome suite. Choose an ID without an existing generated regression and leave reviewed lessons off.
 3. Click Authorize overnight, enter the element ID without # and check the task, scope and timing in the Windows dialog. Alternatively run LAW Overnight.cmd and follow its prompts. This grants one task permission to publish, merge and update this installation. The normal Start button keeps local-only behavior. Choose only trusted tasks. Generated UI code will run in your browser after deployment.
 4. Keep LAW running. The worker requests wakefulness while queued and running. It uses the scheduled time, selected model and one shared budget of 1–4 attempts within six hours. Internet is needed for publication and release checks. Follow progress and the pull request number in the task report. Cancellation stops subsequent operations. Existing GitHub changes stay in place.
 
@@ -19,25 +31,25 @@ Launch **Local Agent Workshop.cmd** to start the worker and open Chrome. Bookmar
 
 ### From a GitHub checkpoint to a reviewed change
 
-1. In Repository enter a trusted public Aggredicus project and branch. **Connect or refresh GitHub** fetches the selected branch and its history. **Open local Git** reopens the saved Git database offline. The two patch-only buttons use snapshots without creating commits.
+1. In Repository enter a trusted approved public GitHub project and branch. **Connect or refresh GitHub** fetches the selected branch and its history. **Open local Git** reopens the saved Git database offline. The two patch-only buttons use snapshots without creating commits.
 2. Review the local revision, load the handoff if available and select the editable paths, model and checks. Save tasks to the backlog. To build a sequence, choose a preceding task before saving its successor. Start planned tasks individually or queue successors ahead of time. They wait until the predecessor finishes. A failed predecessor or unexpected head blocks edits by failing the dependent task. Review and replan it. Independent tasks pinned to an outdated head fail closed.
 3. The board follows the local SQLite queue. Passing jobs in Git mode create ordinary local Git commits on law-local. Each commit records the job number, changed paths and test profile. The report keeps the objective, patch and evidence. The Git transaction also saves a per-job reference to avoid duplicate commits on recovery. Unrelated paths and executable bits are preserved. A commit is local evidence, not permission to release.
 4. Open local Git again to see the latest commits. When connected, refresh to compare the target. LAW advances automatically only if the target contains all local history. Diverged histories are retained. Review **all** outgoing task patches. Publish review branch explicitly sends the commits to a public law/review-* branch using an existing Git Credential Manager sign-in. Neither task prompts nor logs are added by LAW to commit messages. Check the actual file contents for sensitive data before publishing. If GitHub moved, refresh first. If credentials are unavailable the commits stay local and you can download each patch.
 5. Open the comparison and review a pull request. Use a regular merge commit to preserve ancestry, then refresh GitHub in LAW. Squashes and rebases may appear divergent and need manual reconciliation. The standard review flow never force-pushes or automatically merges generated changes. The board stays on this PC and does not sync GitHub Issues.
 
-Git data is stored under %LOCALAPPDATA%\ForgeDesk\git in a separate bare repository per project and branch. Back up the entire ForgeDesk directory with the worker stopped. No user checkout or staging area is touched. History may use more disk than the filtered source index. Scans omit restricted files and tests run on eligible files only. No private repository, Git LFS payload or submodule provisioning. Run full CI before merging. The workflow uses standard public runners, skips private repositories and retains temporary main artifacts for one day.
+Git data is stored under %LOCALAPPDATA%\ForgeDesk\git in a separate bare repository per project and branch. Back up the entire ForgeDesk directory with the worker stopped. No user checkout or staging area is touched. History may use more disk than the filtered source index. Scans omit restricted files and tests run on eligible files only. No private repository, Git LFS payload or submodule provisioning. Run full CI before merging. The workflow uses standard public runners, skips private repositories and retains temporary Windows artifacts for seven days on main and same-repository PRs. PR packages are for evaluation only.
 
 ## GitHub delivery and offline continuation
 
 [Actions](https://github.com/Aggredicus/Local-Agent-Workshop/actions/workflows/delivery.yml) tests pushes to law-next and main and pull requests targeting them. Windows builds the ZIP after Chrome checks. Linux verifies the project runner. A passing main build publishes a commit-specific [preview](https://github.com/Aggredicus/Local-Agent-Workshop/releases) with SHA-256. Download both files from the same release and compare Get-FileHash with the checksum before extracting into a new folder. Keep the prior folder for rollback. Stop the prior worker after its queue drains. Published previews do not silently replace running software. Checksums detect corruption and are not publisher signatures.
 
 1. While connected, install Git, Docker Desktop in Linux mode and the local models you want. Run **docker pull node@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63** once. Start Docker and Ollama before leaving the PC unattended.
-2. In Repository choose Scan branch to cache the latest eligible snapshot for that repository and branch. Open offline snapshot reuses it without contacting GitHub. Load committed handoff into task reads the first 5,000 characters of LAW-HANDOFF.md when present. Review the text before queuing. The enclosing revision identifies its base. Offline mode cannot detect a newer remote commit.
+2. In Repository choose Scan public branch to cache the latest eligible snapshot for that repository and branch. Open offline snapshot reuses it without contacting GitHub. Load committed handoff into task reads the first 5,000 characters of LAW-HANDOFF.md when present. Review the text before queuing. The enclosing revision identifies its base. Offline mode cannot detect a newer remote commit.
 3. Select one to six existing targets and a test profile. The scan maps up to 2,000 eligible UTF-8 sources totaling 12 MiB, skips binary and restricted paths and ranks snippets for a limited context window. Some dependencies, configuration and assets can be absent. Only trusted repositories should run. The selected command executes repository code in an unprivileged, network-disabled container without host mounts. No packages are installed. npm test relies on the project's exit code. A green result covers only the selected checks.
 4. Set one to four attempts, optional required text and a start time up to 24 hours ahead. Each project has a two-hour deadline from first execution. Keep the worker running. Optional stay-awake requests do not prevent shutdown or a forced sleep. Review the patch and report against the pinned revision. Approved notes are opt-in by repository and test profile. Logs, source and notes remain in local SQLite in plain text.
 5. In Models choose a preferred installed model per role. Auto still accounts for memory and recent failures. Manual selection takes priority. The interface uses text inputs. See [recovery decisions](Legacy-review.md) and [the next task](LAW-HANDOFF.md).
 
-## Windows release candidate 0.5.0-rc.1
+## Windows release candidate 0.5.0-rc.2
 
 For a prebuilt ZIP, extract all files and read [START-HERE.txt](START-HERE.txt). This is a local, single-user preview for Windows and Chrome. No installers, cloud accounts or model weights are bundled. Use a trusted Windows account. The local worker does not authenticate other local processes.
 
@@ -66,7 +78,7 @@ The original [LAW snapshot](https://github.com/Aggredicus/Local-Agent-Workshop/t
 - Auto chooses one local model at execution time. Click a job to see the reason, model, elapsed time and partial output. Manual selection overrides routing. Use the second-opinion picker below a completed text answer for a separate review by another model. Long answers need confirmation to use excerpts.
 - Export handoff downloads JSON containing the task and answer. Fill in repository, branch, scope, evidence and next steps before sharing it. It may contain confidential text. See [development checklist](Development-checklist.md) for how to build an independent GitHub workflow.
 - ForgeDesk remains the internal data directory to preserve existing jobs. Prompts and results are stored in plain text under %LOCALAPPDATA%\ForgeDesk\jobs.sqlite. The API is loopback only and trusts local processes. Keep secrets out of prompts. The optional package name goes to npm. Repository previews send public repo, branch and path details to GitHub. Downloading models contacts Ollama’s registry.
-- Workshop does not execute model-written scripts, edit your checkout, publish changes or provide Android remote access. Do not expose the worker or Ollama port publicly.
+- The model has no unrestricted shell. Repository tests execute code inside Docker. Public writes require separate Windows confirmation or a scoped overnight authorization. There is no Android remote access. Do not expose the worker or Ollama port publicly.
 
 ## Model mix
 
@@ -80,7 +92,7 @@ Multiple models are used sequentially. Expert selection inside a mixture-of-expe
 
 The optional ten-model batch downloads about 153 GB sequentially, with an available-space check, one retry and a local inventory check. Progress is per layer. The Models page displays the current download and its model library has individual controls. No models are removed. To start or resume the batch, first start Ollama and double-click **Resume model downloads.cmd**. Keep its console open while it works. Installed models are skipped. Ensure Windows remains awake for the duration.
 
-Closing Chrome leaves the worker running. For later overnight jobs, keep the PC awake and signed in. Lock the screen as needed. After reboot, start Ollama and reopen Workshop. Running jobs restart from the beginning. To stop the worker, identify only the node.exe running this folder’s server.mjs in Task Manager. Do not stop unrelated Node processes.
+Closing Chrome leaves the worker running. For later overnight jobs, keep the PC awake and signed in. Lock the screen as needed. After reboot, start Ollama and reopen Workshop. Text generation restarts from the beginning. Project jobs use saved checkpoints and their original deadlines. Old release tasks without a matching approval stop for review. To stop the worker, identify only the node.exe running this folder’s server.mjs in Task Manager. Do not stop unrelated Node processes.
 
 ## 3D Studio
 
@@ -96,7 +108,7 @@ The app uses Windows Node.js and built-in SQLite. Studio ships as a local Three.
 
 Before switching tools, record the objective, current branch and SHA, affected path, checks run, failures, remaining work and acceptance criteria. Preserve uncommitted work separately. LAW cannot see Codex conversations or uncommitted files.
 
-1. Expand **Continue from Codex**. Import a LAW v1 handoff or paste a focused summary. Confirm the public Aggredicus repository, branch and one source path. Imported handoffs never trigger execution.
+1. Open **Repository** and expand **Preview one file without Docker**. Import a LAW v1 handoff or paste a focused summary. Confirm the approved public GitHub repository, branch and one source path. Imported handoffs never trigger execution.
 2. Preview the pinned file. Reconcile a stale base before proceeding. The worker checks the branch again at submission and uses the stored snapshot for queued work. A later branch change does not rewrite the patch.
 3. Select a model or Auto and queue one local patch. Ollama proposes an exact replacement. LAW rejects ambiguous matches, checks the diff with Git and applies it only inside a disposable directory. JS syntax is checked without running repository code. This does not establish functional correctness.
 4. Inspect the patch, download it and review it against the pinned revision. In a clean checkout use `git apply --check path/to/change.patch` and review the project tests before applying. Export a handoff to retain the base, path, prompt and result.
@@ -114,5 +126,7 @@ Scene jobs use up to 16,384 context tokens and 6,144 generated tokens. Large rev
 ## Release checks
 
 Use Node.js 22.13+ with npm, Git and Chrome. Run `npm ci` and `npm run check` in a clean checkout. The UI suite starts an isolated test worker and a simulated Ollama service on loopback ports 17590 and 17591. It writes temporary screenshots and test data to the printed directory. It includes automated axe checks, viewport overflow checks and Chrome interaction tests. These checks do not replace assistive-technology testing or live inference.
+
+Packaging extracts the ZIP to a fresh directory, verifies each file against the build, launches an isolated worker and checks the offline assets with disposable history.
 
 After the checks pass, use PowerShell to run `.\package-windows.ps1`. The script includes only a fixed list of application assets and produces a ZIP with a SHA-256 checksum in dist. Review the inventory before distributing. The archive is unsigned. Do not include personal prompts, SQLite data or model files.

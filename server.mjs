@@ -23,7 +23,10 @@ db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEG
 const sql=q=>db.prepare(q)
 db.exec('CREATE TABLE IF NOT EXISTS public_repos(repo TEXT PRIMARY KEY COLLATE NOCASE)')
 for(const {repo} of sql('SELECT repo FROM public_repos').all())if(validRepo(repo))trustPublic(repo)
-const host='127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
+const smoke=process.argv.includes('--package-smoke')&&!!process.send
+const port=smoke?0:17461
+let host='127.0.0.1:'+port
+const ollama=smoke?'http://127.0.0.1:1/api/':'http://127.0.0.1:11434/api/'
 db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
 const preferences=()=>Object.fromEntries(sql('SELECT * FROM defaults').all().map(r=>[r.role,r.model]))
 const catalog=[
@@ -489,7 +492,12 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){db.exec('ROLLBACK');throw e}
  }catch{send({error:'Could not process request'},400)}
 })
-server.listen(17461,'127.0.0.1',()=>{
+server.listen(port,'127.0.0.1',()=>{
+ if(smoke){
+  host='127.0.0.1:'+server.address().port
+  process.send({host})
+  return
+ }
  db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
  wake()
  setInterval(work,1000)

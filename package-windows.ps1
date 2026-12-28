@@ -12,6 +12,17 @@ $paths=foreach($f in $files){(Get-Item -LiteralPath (Join-Path $PSScriptRoot $f)
 $zip=Join-Path $Destination "$name.zip"
 if(Test-Path -LiteralPath $zip){throw 'Output already exists. Choose a new destination.'}
 Compress-Archive -LiteralPath $paths -DestinationPath $zip -CompressionLevel Optimal
+$probe=Join-Path ([IO.Path]::GetTempPath()) ("law-extract-"+[guid]::NewGuid())
+try {
+ Expand-Archive -LiteralPath $zip -DestinationPath $probe
+ node (Join-Path $PSScriptRoot 'test-package.mjs') $probe
+ if($LASTEXITCODE -ne 0){throw 'The extracted desktop failed verification. Do not distribute.'}
+} finally {
+ $resolved=[IO.Path]::GetFullPath($probe)
+ if([IO.Path]::GetDirectoryName($resolved) -eq [IO.Path]::GetTempPath().TrimEnd('\','/') -and [IO.Path]::GetFileName($resolved) -match '^law-extract-[a-f0-9-]+$' -and (Test-Path -LiteralPath $resolved)){
+  Remove-Item -LiteralPath $resolved -Recurse -Force
+ }
+}
 $sum=(Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
 "$sum  $name.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
 Write-Output "Built $zip"

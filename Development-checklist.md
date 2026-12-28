@@ -2,7 +2,7 @@
 
 **Goal** — Finish a GitHub issue from local files and Ollama after Codex becomes unavailable. Preserve the user’s changes, demonstrate correctness and leave a patch for review. GitHub credentials, the inference engine and the task record must work independently of this conversation.
 
-**Current boundary** — Public Aggredicus repositories only. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
+**Current boundary** — Trusted public GitHub repositories. Other owners require explicit approval on this PC. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
 
 ## Overnight delivery
 
@@ -10,7 +10,10 @@
 - [x] Publish a topic, open a PR, monitor the matching Actions run and retry failed PR checks within the task budget.
 - [x] Gate integration on Windows and Linux success, check the merge tree and verify the published artifact.
 - [x] Stage the desktop changes and restore the previous files if startup fails.
-- [ ] Add independent behavioral tests beyond visible text and support other repositories with their own policies.
+- [x] Exercise queue timing, keyboard access, predecessor state, scope selection and narrow screens independently of generated text checks.
+- [x] Extract and start the built Windows ZIP with disposable history before publishing the checksum.
+- [ ] Verify a full approved delivery on a disposable Windows installation, including interruption recovery and a real release download. Automated delivery remains LAW-only.
+- [ ] Confirm release signing, clean-PC onboarding, backup restoration and supported sales terms before a stable customer release.
 
 ## Local Git milestone
 
@@ -100,7 +103,7 @@ These are proposed tests from representative README reviews. Confirm exact comma
 | [Codex Agent Workshop](https://github.com/Aggredicus/Codex-Agent-Workshop) | Adapt its single-model role sequence, team configuration and bounded work packets. Use local Ollama for execution. Keep any Codex-only adapter optional. |
 | [Migration analysis](https://github.com/Aggredicus/Codex-Agent-Workshop/blob/main/docs/LOCAL_AGENT_WORKSHOP_ANALYSIS.md) | Keep deterministic checks and review gates. Defer another supervisor, virtualization infrastructure and broad orchestration until a real task requires them. |
 
-No repository code was installed or changed. The handoff export is a new local schema inspired by these ideas. It still needs an adapter for existing task formats.
+The local handoff now carries recorded checks and a local commit when available. Older exports may lack evidence. Imported packets never grant publication permission.
 
 ## 5. Overnight operation and Android
 
