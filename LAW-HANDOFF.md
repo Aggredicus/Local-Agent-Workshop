@@ -9,3 +9,4 @@ Current work — LAW now stores full managed Git history for a public branch and
 Checks — npm run check, npm run test:docker and a real offline npm test passed locally. Chrome pilot with scripted responses committed two linked tasks locally. Check Actions on the selected SHA for release evidence. Credentialed push requires separate verification.
 
 Limits — Public Aggredicus repositories only. No arbitrary shell, automatic installs or automatic merges. GitHub remains authoritative for online releases. Resolve divergence through a reviewed merge commit that includes the local branch. Keep the history intact.
+Live verification — Qwen3 Coder passed a two-file edit and reopened the local commit. Release verification also waits for the specific follow-up link after navigation to avoid reading stale child links.

@@ -81,7 +81,7 @@ try{
  await p.waitForURL(url=>url.toString()!==old)
  await p.waitForSelector('#result .codebar')
  await p.locator('#links a').first().click();await p.waitForURL(old)
- await p.waitForSelector('#links a')
+ await p.locator('#links a').filter({hasText:/Follow-up/}).first().waitFor()
  assert.match(await p.innerText('#links'),/Follow-up/)
  const bad=await api('queue',{parent:9999999,kind:'Ask',due:Date.now(),model:'auto',prompt:'missing'})
  assert.ok(bad.error)
