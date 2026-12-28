@@ -1,3 +1,4 @@
+import {permitted,childEnv} from './operator.mjs'
 import {execFile} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
@@ -27,7 +28,7 @@ const commands=[['npm','test'],['node','--test'],['python3','-m','unittest','dis
 const limit=12*1024*1024
 function command(binary,args,{input,timeout=30000,maxBuffer=limit,signal,env,cwd}={}){
  return new Promise((resolve,reject)=>{
-  const child=execFile(binary,args,{encoding:'buffer',maxBuffer,timeout,signal,env,cwd,windowsHide:true},(err,stdout,stderr)=>{
+  const child=execFile(binary,args,{encoding:'buffer',maxBuffer,timeout,signal,env:env??childEnv(),cwd,windowsHide:true},(err,stdout,stderr)=>{
    if(err){err.output=(stdout?.toString()+'\n'+stderr?.toString()).trim();reject(err)}
    else resolve(binary==='docker'?Buffer.concat([stdout,stderr]):stdout)
   })
@@ -38,7 +39,7 @@ function command(binary,args,{input,timeout=30000,maxBuffer=limit,signal,env,cwd
 export const gitEnv=()=>({PATH:process.env.PATH,SystemRoot:process.env.SystemRoot,TEMP:tmpdir(),GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:process.platform==='win32'?'NUL':'/dev/null',GIT_TERMINAL_PROMPT:'0',GIT_ALLOW_PROTOCOL:'https',GCM_INTERACTIVE:'never'})
 export const git=(cwd,args,input,signal,extra={})=>command('git',['-c','core.autocrlf=false','-c','core.longpaths=true','-c','core.hooksPath=.git/disabled',...args],{cwd,env:{...gitEnv(),...extra},input,signal,timeout:90000,maxBuffer:limit*2})
 export function remote({repo,branch}){
- if(typeof repo!=='string'||!/^Aggredicus\/[\w-][\w.-]{0,99}$/i.test(repo)||typeof branch!=='string'||!/^[\w][\w./-]{0,99}$/.test(branch)||branch.includes('..')||branch.endsWith('/')||branch.includes('//'))throw Error('Choose an Aggredicus public repository and branch.')
+ if(!permitted(repo)||typeof branch!=='string'||!/^[\w][\w./-]{0,99}$/.test(branch)||branch.includes('..')||branch.endsWith('/')||branch.includes('//'))throw Error('Approve the public repository on this PC and check the branch name.')
  return 'https://github.com/'+repo+'.git'
 }
 export async function current(project,signal){
@@ -50,7 +51,7 @@ export function sourcePath(path){
  return typeof path==='string'&&path.length<220&&/^[a-zA-Z0-9_][\w./ @+-]*\.(?:js|jsx|ts|tsx|mjs|cjs|py|html|css|md|json|txt|vue|svelte|rs|go|java|toml|yaml|yml|sql|sh|ps1|svg|xml|scss|astro|c|cpp|h|rb)$/i.test(path)&&!path.split('/').some(part=>!part||part.startsWith('.')||/[ .]$/.test(part)||/^(?:node_modules|vendor|dist|build|target|coverage|cache|nul|aux|con|prn|com\d|lpt\d)(?:\.|$)/i.test(part))&&!/(?:secret|credential|private.key|password|token\.json|\.min\.|lock\.json)/i.test(path)
 }
 export function editable(path){
- return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
+ return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|operator\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
 }
 function symbols(text){
  return [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:def|function|class|const|interface|type|enum|fn|func)\s+(\w+)/gm)].slice(0,30).map(m=>m[1])
@@ -170,7 +171,7 @@ export async function testProject(files,profile,signal){
    signal?.throwIfAborted()
    throw Error('Test exceeded time or log budget. Review before retrying.')
   }
-  if(/cannot connect to the docker|connect to the docker api|error during connect|docker daemon is not running|docker: error response from daemon/i.test(e.output||''))throw Error('Docker engine unavailable. Check Docker Desktop, Linux mode and access permissions. No model attempt used for this check.')
+  if(/cannot connect to the docker|connect to the docker api|error during connect|docker daemon is not running|docker: error response from daemon/i.test(e.output||''))throw Error('Docker engine unavailable. Check Docker Desktop, Linux mode and access permissions.')
   if(!Number.isInteger(e.code)||[124,125,126,127,137].includes(e.code))throw Error(e.message==='No tests discovered.'?e.message:'Test container unavailable or limit reached. Start Docker Desktop and check the pinned image. '+(e.output||'').slice(-300))
   return {passed:false,log:(e.output||'Tests failed').slice(-3500)}
  }

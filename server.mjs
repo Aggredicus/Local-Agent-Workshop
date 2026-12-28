@@ -1,3 +1,4 @@
+import {validRepo,permitted,trustPublic,childEnv,confirmWindows} from './operator.mjs'
 import {scopeReview,scopeWarning} from './scope.mjs'
 import {deliver,validate} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
@@ -20,6 +21,8 @@ db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT 
 db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)")
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
+db.exec('CREATE TABLE IF NOT EXISTS public_repos(repo TEXT PRIMARY KEY COLLATE NOCASE)')
+for(const {repo} of sql('SELECT repo FROM public_repos').all())if(validRepo(repo))trustPublic(repo)
 const host='127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
 db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
 const preferences=()=>Object.fromEntries(sql('SELECT * FROM defaults').all().map(r=>[r.role,r.model]))
@@ -120,7 +123,7 @@ function wake(){
  if(awakeProcess||power==='unavailable')return
  if(process.platform!=='win32'){power='unavailable';return}
  power='starting'
- const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-File',fileURLToPath(new URL('awake.ps1',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+ const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-File',fileURLToPath(new URL('awake.ps1',import.meta.url))],{env:childEnv(),windowsHide:true,stdio:['pipe','pipe','ignore']})
  awakeProcess=child
  const unavailable=()=>{if(awakeProcess===child){power='unavailable';awakeProcess=null}}
  child.on('error',unavailable);child.stdin.on('error',unavailable)
@@ -135,7 +138,7 @@ async function repositoryJob(job,signal){
  const report=(phase,details='')=>{
   const entry=new Date().toISOString()+'  '+phase+'\n'+(details?details+'\n':'')
   sql("UPDATE projects SET log=substr(log||?,-48000) WHERE id=?").run(entry,job.id)
-  active.phase=phase;active.partial+=entry;active.updated=Date.now()
+  active.phase=phase;active.partial=(active.partial+entry).slice(-48000);active.updated=Date.now()
  }
  const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
  if(summary.delivery){
@@ -148,14 +151,22 @@ async function repositoryJob(job,signal){
   signal.throwIfAborted()
   const stage=await stageRelease(night,spec.project,signal)
   signal.throwIfAborted()
-  if(scanning||pull?.running||downloads()?.running)throw Error('Release ready. Desktop busy. Install the verified release after other work finishes.')
+  if(authorizing||scanning||pull?.running||downloads()?.running)throw Error('Release ready. Desktop busy. Install the verified release after other work finishes.')
   summary.commit=night.commit
   night.stage=stage;night.phase='Installing';night.installStarted=Date.now()
-  saveSummary()
-  sql("UPDATE jobs SET status='Installing',result=? WHERE id=? AND status='Running'").run(patch,job.id)
-  const child=spawn(process.execPath,[fileURLToPath(new URL('update.mjs',import.meta.url)),'--install',String(job.id),stage,String(process.pid)],{detached:true,windowsHide:true,stdio:'ignore'})
+  db.exec('BEGIN IMMEDIATE')
+  try{
+   if(!sql("UPDATE jobs SET status='Installing',result=? WHERE id=? AND status='Running'").run(patch,job.id).changes)throw Error('Update cancelled.')
+   saveSummary()
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+  const child=spawn(process.execPath,[fileURLToPath(new URL('update.mjs',import.meta.url)),'--install',String(job.id),stage,String(process.pid)],{env:childEnv(),detached:true,windowsHide:true,stdio:'ignore'})
   try{await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject)})}
-  catch(e){sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id);throw e}
+  catch(e){
+   night.phase='Installer could not start';saveSummary()
+   sql("UPDATE jobs SET status='Running' WHERE id=? AND status='Installing'").run(job.id)
+   throw e
+  }
   child.unref()
   db.close()
   process.exit(0)
@@ -184,6 +195,19 @@ async function repositoryJob(job,signal){
 }
 async function projects(req,send,q){
  try{
+  if(req.url==='/approve-repo'){
+   if(!validRepo(q.repo))throw Error('Enter a public GitHub owner/repository.')
+   if(!permitted(q.repo)){
+    if(authorizing)throw Error('Finish the current confirmation first.')
+    authorizing=true
+    try{
+     await confirmWindows('Add '+q.repo+' to this PC’s trusted public projects?\n\nLAW can read public source, keep offline snapshots and prepare local changes. Tests run repository code in Docker when requested. Only approve code you trust. No push or release is authorized.')
+     sql('INSERT OR IGNORE INTO public_repos(repo) VALUES(?)').run(q.repo)
+     trustPublic(q.repo)
+    }finally{authorizing=false}
+   }
+   return send({ok:true})
+  }
   if(req.url==='/authorize-delivery'){
    if(process.platform!=='win32'||!Number.isSafeInteger(q.id)||authorizing)throw Error('Windows confirmation unavailable or already open.')
    const item=sql("SELECT summary,source FROM projects JOIN jobs USING(id) WHERE id=? AND status='Planned'").get(q.id)
@@ -191,19 +215,26 @@ async function projects(req,send,q){
    validate(JSON.parse(item.source),JSON.parse(item.summary),q.selector)
    authorizing=true
    try{
-    const proc=spawn(process.execPath,[fileURLToPath(new URL('arm.mjs',import.meta.url)),String(q.id),q.selector,'--dialog'],{windowsHide:true,stdio:'ignore'})
+    const proc=spawn(process.execPath,[fileURLToPath(new URL('arm.mjs',import.meta.url)),String(q.id),q.selector,'--dialog'],{env:childEnv(),windowsHide:true,stdio:'ignore'})
     await new Promise((resolve,reject)=>{proc.once('error',reject);proc.once('exit',code=>code===0?resolve():reject(Error('No approval recorded. For a long task use LAW Overnight.cmd.')))})
     wake()
     return send({ok:true})
    }finally{authorizing=false}
   }
-  if(req.url==='/publish-review')return send(await publish(root,q,AbortSignal.timeout(100000)))
+  if(req.url==='/publish-review'){
+   if(authorizing)throw Error('Finish the current confirmation first.')
+   authorizing=true
+   try{
+    return send(await publish(root,q,AbortSignal.timeout(180000),confirmWindows))
+   }finally{authorizing=false}
+  }
   if(req.url==='/start-plan'){
    if(!sql("UPDATE jobs SET status='Queued',due=? WHERE id=? AND kind='Project' AND status='Planned'").run(Date.now(),q.id).changes)throw Error('This task is no longer in the backlog.')
    wake()
    return send({ok:true})
   }
   if(req.url==='/project-scan'){
+   if(!permitted(q.repo))throw Error('Use Approve repository to trust this public project on this PC first.')
    if(scanning)return send({error:'A repository scan is already running.'},409)
    scanning=true
    try{
@@ -265,7 +296,7 @@ async function work(){
  if(active)return
  const installing=sql("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing' LIMIT 1").get()
  if(installing){
-  if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>180000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
+  if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>300000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
   return
  }
  const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') WHERE j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
@@ -281,7 +312,7 @@ async function work(){
  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(Math.max(1,budget))])
  const finish=(state,text)=>sql("UPDATE jobs SET status=?,result=? WHERE id=? AND status='Running'").run(state,text,job.id)
  try{
-  sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id)
+  if(!sql("UPDATE jobs SET status='Running' WHERE id=? AND status='Queued'").run(job.id).changes)return
   if(budget<=0)throw Error('The project deadline expired.')
   if(job.model==='auto'){
    const recent=sql("SELECT model,status FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
@@ -294,13 +325,15 @@ async function work(){
   const file=saved&&JSON.parse(saved.data)
   if(job.kind==='Continue'&&!file)throw Error('Missing pinned source.')
   const history=priorTurns(job.id)
-  const caps=await ensureLocal(job.model)
   if(job.kind==='Project'){
+   const {ready,integrated}=sql("SELECT json_extract(summary,'$.delivery.ready') ready,json_extract(summary,'$.delivery.integrated') integrated FROM projects WHERE id=?").get(job.id)
+   if(!ready&&!integrated)await ensureLocal(job.model)
    const patch=await repositoryJob(job,signal)
    signal.throwIfAborted()
    finish('Done',patch)
    return
   }
+  const caps=await ensureLocal(job.model)
   let source=''
   if(job.pkg){
    const url='https://registry.npmjs.org/'+encodeURIComponent(job.pkg)+'/latest'
@@ -374,8 +407,13 @@ const server=http.createServer(async(req,res)=>{
    const {writes,data_version}=revisionQuery.get()
     const revision=[epoch,writes,data_version].join('-')
     const same=req.url==='/state?revision='+revision
-    const board=same?undefined:sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
-   return send({revision,board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+    const board=same?undefined:sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed,json_extract(summary,'$.paths') paths,json_extract(summary,'$.profile') profile,json_extract(summary,'$.expected') expected,json_array_length(summary,'$.lessons') lessons FROM projects ORDER BY id DESC").all()
+   for(const row of board||[]){
+     const paths=JSON.parse(row.paths||'[]')
+     row.eligible=!!(row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
+     delete row.paths;delete row.profile;delete row.expected;delete row.lessons
+    }
+    return send({revision,board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
@@ -406,6 +444,7 @@ const server=http.createServer(async(req,res)=>{
   req.setEncoding('utf8')
   for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
   const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
+  if(req.url==='/cancel'&&!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
   if(req.url==='/preference'){
    const {role}=JSON.parse(body)
    if(!['general','planning','coding','geometry','project'].includes(role)||model!==''&&!(await installed()).some(m=>m.name===model))return send({error:'Choose a role and installed model.'},400)
@@ -413,7 +452,7 @@ const server=http.createServer(async(req,res)=>{
    else sql('DELETE FROM defaults WHERE role=?').run(role)
    return send({ok:true})
   }
-  if(req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
+  if(req.url==='/approve-repo'||req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{

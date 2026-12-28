@@ -51,12 +51,15 @@ export async function openGit(root,{repo,branch},online=false,signal){
   return {...await readRevision(dir,{...p,base:info.base},signal),offline:true,managed:true,info}
  })
 }
-export async function publish(root,p,signal){
+export async function publish(root,p,signal,approve){
  const dir=directory(root,p)
  return locked(dir,async()=>{
   const s=await status(dir)
   if(!s.ahead||s.behind&&p.allowDivergence!==true||s.base!==p.base||s.remoteBase!==p.remoteBase||p.review!==s.review)throw Error('Refresh Git and review the current local commits first.')
-  if(await fetchHead(dir,p,signal)!==s.remoteBase)throw Error('GitHub moved. Refresh and reconcile before publishing.')
+  if(!approve)throw Error('Native confirmation required for publication.')
+  await approve('Publish '+s.ahead+' local commit(s) to public GitHub?\n\n'+p.repo+' → '+s.review+'\nLocal head '+s.base+'\nCompared with '+p.branch+' at '+s.remoteBase+'\n\nReview all outgoing changes for sensitive data first.'+(s.behind?' The remote has diverged. Both histories will be retained.':''))
+  signal.throwIfAborted()
+  if(await ref(dir,lane)!==s.base||await fetchHead(dir,p,signal)!==s.remoteBase)throw Error('GitHub moved. Refresh and reconcile before publishing.')
   try{
    await git(dir,['-c','credential.helper=manager','push','--no-verify','--no-follow-tags',remote(p),s.base+':refs/heads/'+s.review],undefined,signal)
   }catch{throw Error('Push not confirmed. Check GitHub and your Git Credential Manager sign-in. Local commits are safe.')}

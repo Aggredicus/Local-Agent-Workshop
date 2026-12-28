@@ -6,7 +6,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(['authorize-delivery','project-scan','publish-review'].includes(path)?125000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -343,6 +343,19 @@ $('reply').onsubmit=async e=>{
  }catch(e){notify(e.message)}finally{$('sendReply').disabled=false}
 }
 $('single').ontoggle=()=>{if(!$('single').open)forget()}
+function repoTrust(){
+ const repo=$('repo').value.trim().toLowerCase()
+ $('approveRepo').hidden=!repo||repo.startsWith('aggredicus/')||cache?.approved?.some(r=>r.toLowerCase()===repo)
+}
+$('repo').addEventListener('input',repoTrust)
+$('approveRepo').onclick=async()=>{
+ const repo=$('repo').value.trim()
+ $('approveRepo').disabled=true
+ try{
+  await api('approve-repo',{repo});await refresh();notify('Approved '+repo+' on this PC')
+ }catch(e){$('notice').textContent=e.message}
+ finally{$('approveRepo').disabled=false}
+}
 $('focusProject').onclick=()=>{$('repo').focus();$('resume').scrollIntoView({block:'start'})}
 $('importPacket').onclick=()=>$('packet').click()
 let pinned,expected
@@ -360,7 +373,7 @@ $('packet').onchange=async e=>{
   const r=p.repository||{}
   $('repo').value=r.ownerAndName||'';$('branch').value=r.branch||'';$('path').value=p.allowedPaths?.length===1?p.allowedPaths[0]:''
   $('single').open=!!$('path').value
-  expected=r.baseCommit||null
+  expected=r.baseCommit||null;repoTrust()
   $('objective').value=[p.task.objective,...(p.acceptanceCriteria||[]).filter(x=>typeof x==='string')].filter(Boolean).join('\n')
   forget()
   if($('objective').value.length>5000)$('notice').textContent='Shorten imported text to 5,000 characters.'
@@ -403,7 +416,7 @@ function updateState(state){
  const {jobs,free,available,live,sizes}=state
  const unchanged=cache?.revision===state.revision
  cache=state
- if(page==='repository')renderBoard()
+ if(page==='repository'){repoTrust();renderBoard()}
  $('runtime').textContent='Version '+state.version+' · Local worker PID '+state.pid
  const sig=JSON.stringify([available,sizes])
  if($('model').dataset.key!==sig){
@@ -681,7 +694,7 @@ function renderBoard(){
      try{await api('start-plan',{id:r.id});await refresh()}catch(e){notify(e.message)}
     }
     card.append(start)
-    if(r.managed&&r.repo==='Aggredicus/Local-Agent-Workshop'&&r.branch==='law-next'){
+    if(r.eligible){
      const arm=node('button','Authorize overnight')
      arm.id='arm-'+r.id
      arm.onclick=async()=>{
@@ -703,7 +716,7 @@ $('publishGit').onclick=async()=>{
  const p=projectIndex
  if(!p?.managed)return
  const {remoteBase,review,behind,ahead}=p.info
- if(!confirm('Publish '+ahead+' reviewed commit(s) to public '+p.repo+' branch '+review+'? Check all diffs first. '+(behind?'Histories diverged. Resolve conflicts in GitHub. ':'')+'No target branch will be merged.'))return
+ $('publishState').textContent='Review the Windows confirmation before publishing.'
  $('publishGit').disabled=true
  try{
   const result=await api('publish-review',{repo:p.repo,branch:p.branch,base:p.base,remoteBase,review,allowDivergence:!!behind})
