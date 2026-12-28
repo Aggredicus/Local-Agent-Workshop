@@ -21,6 +21,7 @@ export function proofFor(spec,patch){
 }
 export function acceptance(spec,files){
  const misses=spec.paths.filter(p=>files[p]===spec.project.files[p])
+ if(spec.create&&!files[spec.create]?.trim())return 'Create the approved file '+spec.create
  if(spec.all&&misses.length)return 'Change every selected target. Still unchanged: '+misses.join(', ')
  if(spec.expected&&!spec.paths.some(p=>files[p].includes(spec.expected)))return 'Required literal missing: '+spec.expected
  return ''
@@ -80,8 +81,9 @@ export async function scan({repo,branch},signal){
   return await readRevision(cwd,{repo,branch,base},signal)
  }finally{rmSync(folder,{force:true,recursive:true,maxRetries:3})}
 }
-export function checkPlan(p,paths,profile,attempts){
- if(!Array.isArray(paths)||!paths.length||paths.length>6||new Set(paths).size!==paths.length||paths.some(x=>!editable(x)||!Object.hasOwn(p.files,x)))throw Error('Select 1–6 distinct editable files in this revision.')
+export function checkPlan(p,paths,profile,attempts,create=''){
+ if(create!==''&&(typeof create!=='string'||!Array.isArray(paths)||!paths.includes(create)||!editable(create)||!/^[a-z][\w-]{0,63}\.(?:[cm]?js|jsx|tsx?|py|css|html|md)$/i.test(create)||!Array.isArray(p.rootEntries)||p.rootEntries.includes(digest(create.toLowerCase()))||Object.hasOwn(p.files,create)))throw Error('Choose a new root source file. Rescan older snapshots first.')
+ if(!Array.isArray(paths)||!paths.length||paths.length>6||new Set(paths).size!==paths.length||paths.some(x=>!editable(x)||x!==create&&!Object.hasOwn(p.files,x)))throw Error('Select 1–6 distinct editable files in this revision.')
  if(!profiles.includes(profile)||!Number.isInteger(attempts)||attempts<1||attempts>4)throw Error('Invalid test profile or attempt budget.')
  if(profile==='npm test'&&!p.files['package.json'])throw Error('This snapshot lacks a root package.json.')
 }
@@ -111,28 +113,36 @@ export function context(p,paths,objective){
  const task=objective.split(/\n\s*(?:Completed|Continuity|Prior output|Current checkpoint)\b/i)[0]
  const terms=[...new Set((task.toLowerCase().match(/[a-z0-9_]{4,}/g)||[]).filter(t=>!common.has(t)))].slice(0,40)
  if(terms.some(t=>/^(queued|predecessor|backlog|board|cards?)$/.test(t)))terms.push('board','predecessor','queued','card','due')
- const imports=paths.map(x=>p.files[x].slice(0,10000)).join('\n')
+ const imports=paths.map(x=>(p.files[x]||'').slice(0,32000)).join('\n')
+ const dependencies=new Set([...imports.matchAll(/(?:from\s+|import\s*(?:\(\s*)?|require\(\s*|(?:href|src)\s*=\s*)['"]([^'"]+)['"]/g)].map(m=>m[1].split('/').at(-1).replace(/\.[cm]?[jt]sx?$/,'')))
  const index=describe(p).files.map(f=>{
   const label=f.path+' '+f.symbols.join(' ')
   const lower=label.toLowerCase(), content=p.files[f.path].toLowerCase()
   const score=terms.reduce((sum,t)=>sum+Number(lower.includes(t))*3+Number(content.includes(t)),0)
-  return {...f,label,score:score+(/(^|\/)AGENTS.md$/.test(f.path)?100:0)+(imports.includes(f.path.split('/').at(-1))?8:0)}
+  return {...f,label,score:score+(/(^|\/)AGENTS.md$/.test(f.path)?100:0)+(dependencies.has(f.path.split('/').at(-1).replace(/\.[cm]?[jt]sx?$/,''))?40:0)}
  }).sort((a,b)=>b.score-a.score)
- return ['Editable source excerpts. Ellipses indicate omissions.',...paths.map(path=>path+'\n'+extract(p.files[path],terms,Math.floor(13500/paths.length))),
+ return ['Editable source excerpts. Ellipses indicate omissions.',...paths.map(path=>path+'\n'+(Object.hasOwn(p.files,path)?extract(p.files[path],terms,Math.floor(13500/paths.length)):'Approved NEW file. Use an empty before only for its initial creation.')),
  'Related read-only excerpts',...index.filter(f=>!paths.includes(f.path)&&f.score).slice(0,4).map(f=>f.path+'\n'+extract(p.files[f.path],terms,850)),
  'Ranked repository map',index.map(f=>f.label).join('\n').slice(0,2000)].join('\n\n')
 }
-export function revise(files,paths,edits){
+export function revise(files,paths,edits,create=''){
  if(!Array.isArray(edits)||!edits.length||edits.length>12)throw Error('Provide 1–12 replacements.')
  const next={...files}
  for(const e of edits){
   if(!e||!paths.includes(e.path)||!editable(e.path))throw Error('Edit outside approved files.')
   const {path,before,after}=e,text=next[path]
-  if(typeof before!=='string'||typeof after!=='string'||!before.trim()||before===after||after.includes('\0')||after.length>10000)throw Error('Invalid replacement in '+path)
+  if(path===create&&!Object.hasOwn(next,path)&&before===''&&typeof after==='string'&&after.trim()&&after.length<=10000&&!hasSecret(after)&&!after.includes('\0')){
+   next[path]=after
+   continue
+  }
+  if(typeof text!=='string'||typeof before!=='string'||typeof after!=='string'||!before.trim()||before===after||after.includes('\0')||after.length>10000)throw Error('Invalid replacement in '+path)
   const i=text.indexOf(before)
   if(i<0||i!==text.lastIndexOf(before)){
    const where=i<0?'No match':'Ambiguous match'
-   throw Error(where+' in '+path+'. Copy a short, unique anchor verbatim, including whitespace. Replace just that anchor.')
+   const needle=before.trim().split(/\s+/).find(t=>t.length>=4&&text.includes(t))
+   const positions=i<0?[needle?text.indexOf(needle):0]:[i,text.lastIndexOf(before)]
+   const excerpts=positions.map(pos=>text.slice(Math.max(0,pos-80),pos+130))
+   throw Error(where+' in '+path+'. Copy a short, unique anchor verbatim, including whitespace. Current source near matches: '+excerpts.join('\n…\n'))
   }
   next[path]=text.slice(0,i)+after+text.slice(i+before.length)
   if(hasSecret(next[path]))throw Error('Possible credential in a proposed edit. Remove it before continuing.')
@@ -144,14 +154,18 @@ export async function diff(base,next,paths){
  const dir=mkdtempSync(join(tmpdir(),'law-review-'))
  try{
   await git(dir,['init','--quiet','--template='])
-  for(const path of paths){
+  const originals=paths.filter(path=>Object.hasOwn(base,path))
+  const created=paths.filter(path=>!Object.hasOwn(base,path))
+  for(const path of originals){
    mkdirSync(dirname(join(dir,path)),{recursive:true})
    writeFileSync(join(dir,path),base[path])
   }
-  await git(dir,['add','--',...paths])
+  if(originals.length)await git(dir,['add','--',...originals])
   for(const path of paths)writeFileSync(join(dir,path),next[path])
-  const patch=await git(dir,['diff','--no-ext-diff','--no-textconv','--',...paths])
+  if(created.length)await git(dir,['add','--intent-to-add','--',...created])
+  const patch=await git(dir,['diff','--ita-invisible-in-index','--no-ext-diff','--no-textconv','--',...paths])
   if(!patch.length||patch.length>100000)throw Error('Patch is empty or exceeds 100 KB.')
+  if(created.length)await git(dir,['rm','--cached','--force','--',...created])
   await git(dir,['apply','--cached','--check','--whitespace=error','-'],patch)
   return patch.toString()
  }finally{rmSync(dir,{force:true,recursive:true,maxRetries:3})}
@@ -324,7 +338,7 @@ export async function propose({project,paths,prompt,model,feedback,signal,ollama
 }
 export async function runProject(spec,{report,checkpoint,generate=propose,test=testProject,verify=behaviorTest,signal,model,ollama,prompt}){
  const {project,paths,profile,attempts}=spec
- checkPlan(project,paths,profile,attempts)
+ checkPlan(project,paths,profile,attempts,spec.create)
  const base=project.files
  const action=spec.contract?.action
  const assess=async(source,label)=>{
@@ -343,7 +357,7 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   evidence.push({stage,status,attempt:spec.used||0,ms:Date.now()-start,...details})
   if(evidence.length>32)evidence.shift()
  }
- const save=()=>checkpoint({...spec,feedback,changes:Object.fromEntries(paths.map(path=>[path,files[path]]))})
+ const save=()=>checkpoint({...spec,feedback,changes:Object.fromEntries(paths.filter(path=>Object.hasOwn(files,path)).map(path=>[path,files[path]]))})
  const check=async label=>{
   report(label+' · '+profile)
   const start=Date.now()
@@ -404,7 +418,7 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
    const requirements=[prompt,action?'Browser check: On '+action.file+' click #'+action.control+' to change #'+action.result+' to '+action.expected:'',...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
    const edits=await generate({project:{...project,files},paths,prompt:requirements,model,feedback,signal,ollama,metrics:m=>{stats=m}})
    signal.throwIfAborted()
-   const candidate=revise(files,paths,edits)
+   const candidate=revise(files,paths,edits,spec.create)
    const miss=acceptance(spec,candidate)
    if(miss)throw Error(miss)
    const patch=await diff(base,candidate,paths)
@@ -450,5 +464,6 @@ export async function readRevision(cwd,{repo,branch,base},signal){
    if(!hasSecret(text)&&!text.includes('\0')&&!text.includes('\ufffd'))files[path]=text
    offset=end+len+2
   }
-  return {repo,branch,base,total:names.length,files}
+  const rootEntries=[...new Set(names.map(row=>row.slice(row.indexOf('\t')+1).split('/')[0].toLowerCase()).filter(name=>/^[a-z][\w-]{0,63}\.\w+$/.test(name)).map(digest))]
+  return {repo,branch,base,total:names.length,files,rootEntries}
 }

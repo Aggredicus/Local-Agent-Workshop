@@ -2,7 +2,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {existsSync,realpathSync,lstatSync,mkdirSync,rmSync} from 'node:fs'
 import {join,basename} from 'node:path'
 import {execFileSync} from 'node:child_process'
-import {git,gitEnv,remote,readRevision,editable} from './project.mjs'
+import {git,gitEnv,remote,readRevision,editable,checkPlan} from './project.mjs'
 
 const lane='refs/heads/law-local', upstream='refs/remotes/github/base'
 const zero='0'.repeat(40)
@@ -99,6 +99,7 @@ export async function commitVerified(root,p,progress,id,signal){
  const receipt='refs/law/jobs/'+id
  if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid job.')
  return locked(dir,async()=>{
+  if(progress.create)checkPlan(p,progress.paths,progress.profile,progress.attempts,progress.create)
   const existing=await ref(dir,receipt)
   if(!existing&&await ref(dir,lane)!==p.base)throw Error('Local branch changed. Reopen Git and replan this task.')
   const index=join(dir,'index-'+randomUUID())
@@ -111,7 +112,11 @@ export async function commitVerified(root,p,progress,id,signal){
     const text=progress.changes[path]
     if(!editable(path)||typeof text!=='string'||Buffer.byteLength(text)>350000)throw Error('Invalid checkpoint path or content.')
     if(text===p.files[path])continue
-    const mode=(await run(['ls-tree',p.base,'--',path])).split(' ')[0]
+    let mode=(await run(['ls-tree',p.base,'--',path])).split(' ')[0]
+    if(path===progress.create){
+     if(mode)throw Error('New path already exists.')
+     mode='100644'
+    }else if(!Object.hasOwn(p.files,path))throw Error('File outside indexed source.')
     if(!['100644','100755'].includes(mode))throw Error('Only regular files may change.')
     const blob=await run(['hash-object','-w','--stdin'],text)
     await run(['update-index','--add','--cacheinfo',mode,blob,path])

@@ -495,35 +495,41 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()}
 
 let projectIndex=null,targets=new Set(),projectBusy=false
 function invalidate(){
+ $('createPath').value=''
  projectIndex=null;$('gitInfo').hidden=true;$('resumeLaw').hidden=true;targets.clear();$('scopePanel').hidden=true
  $('scanStatus').textContent='';$('useNotes').checked=false
 }
 for(const key of ['repo','branch'])$(key).addEventListener('input',invalidate)
 $('packet').addEventListener('change',invalidate)
+const newPath=()=>$('createPath').value.trim()
+const selectedPaths=()=>[...targets,...(newPath()?[newPath()]:[])]
+$('createPath').oninput=()=>updateTargets()
 function reviewTargets(){
  const names=projectIndex?.files.filter(f=>f.editable).map(f=>f.path)||[]
- return scopeReview($('objective').value,names,[...targets])
+ if(newPath())names.push(newPath())
+ return scopeReview($('objective').value,names,selectedPaths())
 }
 $('objective').addEventListener('input',()=>{if(projectIndex)updateTargets()})
 $('allTargets').onchange=()=>updateTargets()
 $('useNamed').onclick=()=>{
  const {named}=reviewTargets()
  if(named.length>6||!named.length)return
- targets=new Set(named);$('pathsFilter').value='';showFiles()
+ targets=new Set(named.filter(n=>n!==newPath()));$('pathsFilter').value='';showFiles()
 }
-$('clearFiles').onclick=()=>{targets.clear();showFiles()}
+$('clearFiles').onclick=()=>{targets.clear();$('createPath').value='';showFiles()}
 function updateTargets(){
+ const paths=selectedPaths()
  const review=reviewTargets()
  $('scopeChoice').hidden=!review.named.length
  $('scopeMessage').textContent='Named in task · '+review.named.join(', ')
  $('useNamed').disabled=review.named.length>6||(!review.missing.length&&!review.extra.length)
- $('clearFiles').disabled=!targets.size
+ $('clearFiles').disabled=!paths.length
  const warning=scopeWarning(review,$('allTargets').checked)
- const blocker=feasible($('objective').value,[...targets])
- $('scopeNote').textContent=blocker||warning||(!targets.size?'Select one to six editable files to continue.':!$('objective').value.trim()?'Enter the task above.':!online.length?'Start Ollama and choose a local model to run. You can still plan with Auto.':'')
+ const blocker=paths.length>6?'Choose at most six paths including the new file.':newPath()&&(!/^[a-z][\w-]{0,63}\.(?:[cm]?js|jsx|tsx?|py|css|html|md)$/i.test(newPath())||projectIndex.files.some(f=>f.path.toLowerCase()===newPath().toLowerCase()))?'Choose an unused root name such as formatter.js.':feasible($('objective').value,paths)
+ $('scopeNote').textContent=blocker||warning||(!paths.length?'Select one to six editable files to continue.':!$('objective').value.trim()?'Enter the task above.':!online.length?'Start Ollama and choose a local model to run. You can still plan with Auto.':'')
  $('scopeNote').classList.toggle('warning',!!warning)
- $('targetCount').textContent=targets.size+'/6 selected · '+[...targets].join(', ')
- $('planTask').disabled=!!blocker||!targets.size||projectBusy||!$('objective').value.trim()
+ $('targetCount').textContent=paths.length+'/6 selected · '+paths.join(', ')
+ $('planTask').disabled=!!blocker||!paths.length||projectBusy||!$('objective').value.trim()
  $('runProject').disabled=$('planTask').disabled||!online.length
  $('projectModel').textContent='Model · '+$('repoModel').value
 }
@@ -535,7 +541,7 @@ function showFiles(){
   const row=node('label'),input=node('input'),info=node('span',f.path)
   input.type='checkbox';input.disabled=!f.editable;input.checked=targets.has(f.path)
   input.onchange=()=>{
-   if(input.checked&&targets.size>=6){input.checked=false;notify('Choose up to six editable files.');return}
+   if(input.checked&&selectedPaths().length>=6){input.checked=false;notify('Choose up to six editable files.');return}
    if(input.checked)targets.add(f.path);else targets.delete(f.path)
    updateTargets()
   }
@@ -646,7 +652,7 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }

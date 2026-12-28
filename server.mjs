@@ -198,7 +198,7 @@ async function repositoryJob(job,signal){
   if(summary.after){
    const previous=sql('SELECT summary,status FROM projects JOIN jobs USING(id) WHERE id=?').get(summary.after)
    if(previous?.status!=='Done'||JSON.parse(previous.summary).commit!==latest.base)throw Error('Predecessor did not finish at the current local head. Review the board before continuing.')
-   checkPlan(latest,spec.paths,spec.profile,spec.attempts)
+   checkPlan(latest,spec.paths,spec.profile,spec.attempts,spec.create)
    spec.project=latest
    summary.base=latest.base
    summary.indexed=Object.keys(latest.files).length
@@ -290,21 +290,22 @@ async function projects(req,send,q){
   }
   const p=indexed
   if(!p||p.repo!==q.repo||p.branch!==q.branch||p.base!==q.base)throw Error('Refresh the repository scan before queuing.')
-  const {paths,profile,attempts,prompt,model,due}=q
-  checkPlan(p,paths,profile,attempts)
+  const {paths,profile,attempts,prompt,model,due,create=''}=q
+  checkPlan(p,paths,profile,attempts,create)
   if([prompt,q.criteria,q.expected,q.action].some(t=>typeof t==='string'&&hasSecret(t)))throw Error('Remove possible credentials before submitting.')
   if(typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)||!Number.isSafeInteger(due)||due>Date.now()+86400000||due<Date.now()-120000)throw Error('Check model, instructions and start time (within 24 hours).')
   if(!!p.managed!==!!q.managed||!!p.offline!==q.offline)throw Error("Refresh the selected source.")
   if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
   const lessons=q.lessons===true?lessonsFor(p.repo).filter(l=>l.profile===profile).slice(0,3):[]
   if(typeof q.expected!=='string'||q.expected.length>200)throw Error('Expected text is too long.')
-  const review=scopeReview(prompt,describe(p).files.filter(f=>f.editable).map(f=>f.path),paths)
+  const review=scopeReview(prompt,describe(p).files.filter(f=>f.editable).map(f=>f.path).concat(create||[]),paths)
   const warning=scopeWarning(review,q.all===true)
   if(warning&&q.reviewedScope!==warning)throw Error('Review file selection. '+warning)
   const contract=contractFor(prompt,paths,profile,q.criteria)
   contract.action=parseAction(q.action)
   if(contract.action&&!Object.hasOwn(p.files,contract.action.file))throw Error('Select an indexed HTML page for the browser action.')
-  const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected,contract}
+  contract.create=create
+  const data={paths,profile,attempts,create,lessons,all:q.all===true,expected:q.expected,contract}
   const after=q.after||null
   if(after){
    const prior=sql("SELECT summary FROM projects WHERE id=?").get(after)

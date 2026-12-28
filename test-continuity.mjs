@@ -4,7 +4,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {importLocal,directory,integrate,commitVerified,openGit,publish} from './continuity.mjs'
 import {hasSecret,redact} from './operator.mjs'
-import {git} from './project.mjs'
+import {git,runProject,checkPlan} from './project.mjs'
 const root=mkdtempSync(join(tmpdir(),'law-offline-'))
 try{
  const q={repo:'Aggredicus/demo',branch:'law-next'}
@@ -34,8 +34,21 @@ try{
  assert.equal(copy.base,await local('rev-parse','HEAD'))
  assert.deepEqual([copy.local.staged,copy.local.unstaged,copy.local.untracked],[1,1,1])
  assert.deepEqual({...copy.files},{'main.js':'const a=1\n'})
+ for(const name of ['MAIN.js','notes.txt','test.js','sub/main.js','../a.js','nul.js','test.mjs','operator.mjs','config.js']){
+  assert.throws(()=>checkPlan(copy,[name],'node --test',1,name))
+ }
+ let created
+ const specNew={project:copy,paths:['extra.js'],create:'extra.js',attempts:1,profile:'node --test'}
+ const patch=await runProject(specNew,{signal:AbortSignal.timeout(30000),prompt:'Create extra.js',report:()=>{},checkpoint:s=>{created=s},test:async source=>({passed:!('extra.js' in source)||source['extra.js']==='const extra=42\n',log:''}),generate:async()=>[{path:'extra.js',before:'',after:'const extra=42\n'}]})
+ assert.match(patch,/new file mode 100644/)
+ assert.equal(created.changes['extra.js'],'const extra=42\n')
+ await assert.rejects(commitVerified(root,copy,{...created,create:''},77,AbortSignal.timeout(30000)),/outside indexed/)
  const result=await commitVerified(root,copy,{paths:['main.js'],changes:{'main.js':'const a=2\n'},profile:'node --test'},55,AbortSignal.timeout(30000))
- assert.equal((await openGit(root,copy)).base,result)
+ const follow=await openGit(root,copy)
+ assert.equal(follow.base,result)
+ await commitVerified(root,follow,created,77,AbortSignal.timeout(30000))
+ assert.equal((await openGit(root,copy)).files['extra.js'],created.changes['extra.js'])
+ assert.equal((await local('ls-files','extra.js')),'')
  await assert.rejects(publish(root,copy),/cannot publish/)
  await assert.rejects(openGit(root,copy,true),/never/)
  assert.deepEqual(readFileSync(join(source,'.git/index')),index)
