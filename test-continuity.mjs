@@ -58,6 +58,8 @@ try{
  assert.equal((await openGit(root,q)).base,remote)
  const sha=await commitVerified(root,p,spec,4,signal)
  assert.equal(await commitVerified(root,p,spec,4,signal),sha)
+ await assert.rejects(commitVerified(root,p,{...spec,changes:{'a.js':'const a=3\n'}},4,signal),/Receipt conflicts/)
+ await assert.rejects(commitVerified(root,{...p,base:first},spec,4,signal),/Receipt conflicts/)
  await assert.rejects(commitVerified(root,p,spec,5,signal),/changed/)
  const next=await openGit(root,q)
  assert.equal(next.files['a.js'],spec.changes['a.js'])

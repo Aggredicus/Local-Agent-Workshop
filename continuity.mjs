@@ -100,8 +100,7 @@ export async function commitVerified(root,p,progress,id,signal){
  if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid job.')
  return locked(dir,async()=>{
   const existing=await ref(dir,receipt)
-  if(existing)return existing
-  if(await ref(dir,lane)!==p.base)throw Error('Local branch changed. Reopen Git and replan this task.')
+  if(!existing&&await ref(dir,lane)!==p.base)throw Error('Local branch changed. Reopen Git and replan this task.')
   const index=join(dir,'index-'+randomUUID())
   const env={GIT_INDEX_FILE:index,GIT_AUTHOR_NAME:'Local Agent Workshop',GIT_AUTHOR_EMAIL:'law@localhost',GIT_COMMITTER_NAME:'Local Agent Workshop',GIT_COMMITTER_EMAIL:'law@localhost'}
   const run=async(args,input)=>(await git(dir,args,input,signal,env)).toString().trim()
@@ -120,6 +119,10 @@ export async function commitVerified(root,p,progress,id,signal){
    }
    if(!changed.length)throw Error('No changes to commit.')
    const tree=await run(['write-tree'])
+   if(existing){
+    if(await run(['show','-s','--format=%T %P',existing])!==tree+' '+p.base)throw Error('Receipt conflicts with the saved task. Reconcile local history before retrying.')
+    return existing
+   }
    const sha=await run(['commit-tree',tree,'-p',p.base], 'chore(law): checkpoint task #'+id+' in '+changed.join(', ').slice(0,75)+'\n\nPassed '+progress.profile+' on the indexed source. Pending human review.\n')
    await readRevision(dir,{...p,base:sha},signal)
    signal.throwIfAborted()

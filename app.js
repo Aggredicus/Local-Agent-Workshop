@@ -271,7 +271,7 @@ function renderJob(j,waiting,current,progress){
  if(!same){$('details').open=j.kind!=='Scene'&&j.prompt.length<500;$('request').textContent=j.prompt}
  $('waiting').classList.toggle('live',j.status==='Running')
  const ahead=waiting.findIndex(v=>v.id===j.id)+(current?1:0)
- $('waiting').textContent=j.status==='Planned'?'In backlog · Start from the Repository board':j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.project?queueLabel({...j,predecessor:j.project.after},new Map(cache.jobs.map(k=>[k.id,k]))).label:j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
+ $('waiting').textContent=j.status==='Planned'?'In backlog · Start from the Repository board':j.status==='Running'?progress||'Starting model…':j.status==='Queued'&&cache.paused?'Paused · Resume queue to start waiting tasks.':j.status==='Queued'?(j.project?queueLabel({...j,predecessor:j.project.after},new Map(cache.jobs.map(k=>[k.id,k]))).label:j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
  $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.project?.commit?'Committed changes':j.repository||j.project?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
  if(changed){
   if(j.status==='Running'){
@@ -415,10 +415,21 @@ $('cancel').onclick=async()=>{
  $('cancel').disabled=true
  try{await api('cancel',{id:activeJob.id});refresh()}catch(e){notify(e.message)}finally{$('cancel').disabled=false}
 }
+$('pause').onclick=async()=>{
+ const pause=!cache.paused
+ $('pause').disabled=true
+ try{
+  await api('pause',{pause})
+  notify(pause?'Queue paused. Running work continues. Use Cancel task to stop it.':'Queue resumed.')
+  await refresh()
+ }catch(e){notify(e.message)}finally{$('pause').disabled=false}
+}
 function updateState(state){
  const {jobs,free,available,live,sizes}=state
  const unchanged=cache?.revision===state.revision
  cache=state
+ $('pause').hidden=false
+ $('pause').textContent=state.paused?'Resume queue':'Pause queue'
  if(page==='repository'){repoTrust();renderBoard()}
  $('runtime').textContent='Version '+state.version+' · Local worker PID '+state.pid
  const sig=JSON.stringify([available,sizes])
@@ -450,6 +461,7 @@ function updateState(state){
  const dependencies=new Map(state.board.map(r=>[r.id,r.predecessor]))
  const next=waiting.find(j=>!dependencies.get(j.id)||byId.get(dependencies.get(j.id))?.status==='Done')
  $('activity').textContent=current?'Running #'+current.id+' · '+current.kind+' · '+progress+(waiting.length?' · '+waiting.length+' queued':''):next?'Next #'+next.id+' · '+(next.due>Date.now()?new Date(next.due).toLocaleString():'Ready'):waiting.length?'Waiting for predecessor':'Worker idle · Queue empty'
+ if(state.paused)$('activity').textContent='Paused · '+(current?'#'+current.id+' still running':waiting.length+' waiting')
  $('follow').hidden=!current||selected===current?.id
  $('follow').onclick=()=>go('task-'+current.id)
  if(!unchanged)historyList()

@@ -1,13 +1,13 @@
 # Continue LAW development
 
-Next task — Verify the PR checks and harden restart receipts and queue controls.
+Next task — Add bounded file creation, dependency navigation and recovery from inaccurate edit anchors.
 
 Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
 
-Completed — feat: import committed local Git history without disturbing the checkout
+Completed — fix: persist queue pause and reconcile interrupted work before replay
 
-Paths — operator.mjs, continuity.mjs, project.mjs, repository.mjs, server.mjs, index.html, app.js, test-continuity.mjs, test-ui.mjs, README.md.
+Paths — continuity.mjs, test-continuity.mjs, server.mjs, app.js, index.html, test-worker.mjs, package.json.
 
-Verification — npm test on Linux. Dirty index, worktree, untracked files, private commits, publication refusal and synthetic token omission passed. Desktop dialog requires live Windows review. Replace fixed UI test delay with server readiness.
+Verification — npm test with two disposable database restarts and conflicting receipt checks. A running delivery now fails closed on restart for operator reconciliation. No live delivery or active installer exercised.
 
 Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.

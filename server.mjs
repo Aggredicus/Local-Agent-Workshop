@@ -120,9 +120,11 @@ function priorTurns(id){
 db.exec("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,source TEXT,progress TEXT,summary TEXT,log TEXT DEFAULT '',deadline INTEGER DEFAULT 0,awake INTEGER DEFAULT 0)")
 db.exec("CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY,repo TEXT,profile TEXT,note TEXT,enabled INTEGER)")
 const lessonsFor=(repo)=>sql('SELECT id,profile,note AS text FROM lessons WHERE repo=? AND enabled=1 ORDER BY id DESC LIMIT 12').all(repo)
+db.exec('CREATE TABLE IF NOT EXISTS controls(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL);INSERT OR IGNORE INTO controls VALUES(1,0)')
+const paused=()=>!!sql('SELECT paused FROM controls WHERE id=1').get().paused
 let indexed,scanning=false,awakeProcess,power='off'
 function wake(){
- const needed=sql("SELECT 1 FROM jobs JOIN projects USING(id) WHERE awake=1 AND status IN ('Queued','Running') LIMIT 1").get()
+ const needed=sql("SELECT 1 FROM jobs JOIN projects USING(id) WHERE awake=1 AND (status='Running' OR (status='Queued' AND ?=0)) LIMIT 1").get(+paused())
  if(!needed){
   if(awakeProcess)awakeProcess.stdin.end()
   awakeProcess=null;power='off';return
@@ -332,6 +334,7 @@ async function work(){
   if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>300000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
   return
  }
+ if(paused())return
  const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') WHERE j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
  if(!job)return
  const controller=new AbortController()
@@ -447,7 +450,7 @@ const server=http.createServer(async(req,res)=>{
      row.eligible=!!(!row.action&&row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
      delete row.action;delete row.paths;delete row.profile;delete row.expected;delete row.lessons
     }
-    return send({revision,board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+    return send({revision,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
@@ -483,6 +486,13 @@ const server=http.createServer(async(req,res)=>{
   const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(req.url==='/cancel'&&!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
+  if(req.url==='/pause'){
+   const {pause}=JSON.parse(body)
+   if(typeof pause!=='boolean')return send({error:'Choose pause or resume.'},400)
+   sql('UPDATE controls SET paused=? WHERE id=1').run(+pause)
+   wake()
+   return send({paused:paused()})
+  }
   if(req.url==='/project-setup'){
    setupCheck??=Promise.all([projectSetup(AbortSignal.timeout(16000)),installed().then(m=>m.length,()=>null)]).finally(()=>{setupCheck=null})
    const [tools,models]=await setupCheck
@@ -539,7 +549,8 @@ server.listen(port,'127.0.0.1',()=>{
   process.send({host})
   return
  }
- db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
+ // Never replay a potentially external effect after losing the worker.
+ db.exec("BEGIN IMMEDIATE; UPDATE jobs SET status='Failed',result='Delivery interrupted. Inspect local history and GitHub before authorizing fresh work.' WHERE status='Running' AND id IN (SELECT id FROM projects WHERE json_extract(summary,'$.delivery') IS NOT NULL); UPDATE jobs SET status='Queued' WHERE status='Running'; COMMIT")
  wake()
  setInterval(work,1000)
  setInterval(wake,15000)
