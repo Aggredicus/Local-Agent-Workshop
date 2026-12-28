@@ -155,11 +155,46 @@ const bootstrap=`
  const result=cp.spawnSync(argv[0],argv.slice(1),{stdio:['ignore','inherit','inherit'],timeout:110000})
  process.exit(result.status??124)
 `
+export function localDockerHost(host,platform=process.platform){
+ const local=platform==='win32'?/^npipe:\/\/\/\/\.\/pipe\/[a-zA-Z0-9_.-]+$/:/^unix:\/\/\/[^/\0\r\n][^\0\r\n]*$/
+ if(typeof host!=='string'||!local.test(host))throw Error('Choose a local Docker context. Remote Docker endpoints are disabled for project tests.')
+ return host
+}
+async function dockerHost(signal){
+ let host
+ try{
+  const data=await command('docker',['context','inspect'],{signal,timeout:5000,maxBuffer:64000})
+  host=JSON.parse(data.toString())[0].Endpoints.docker.Host
+ }catch{
+  signal.throwIfAborted()
+  throw Error('Cannot read Docker setup. Install Docker Desktop, start Linux containers and check access.')
+ }
+ return localDockerHost(host)
+}
+export async function projectSetup(signal){
+ const gitCheck=command('git',['--version'],{env:gitEnv(),timeout:5000,signal}).then(()=>true,()=>false)
+ let engine=false,prepared=false,problem=''
+ try{
+  const host=await dockerHost(signal)
+  const inspect=args=>command('docker',['--host',host,...args],{timeout:5000,signal,maxBuffer:16384})
+  try{
+   const os=(await inspect(['version','--format','{{.Server.Os}}'])).toString().trim()
+   engine=os==='linux'
+   if(!engine)problem='Switch Docker Desktop to Linux containers.'
+  }catch{problem='Start Docker Desktop and check engine permissions.'}
+  if(engine){
+   try{await inspect(['image','inspect','--format','{{.Id}}',image]);prepared=true}
+   catch{problem='Prepare the pinned test image while online. Run the command below in PowerShell.'}
+  }
+ }catch(e){problem=signal.aborted?'Docker setup check timed out.':e.message}
+ return {git:await gitCheck,engine,prepared,problem,image}
+}
 export async function testProject(files,profile,signal){
  const argv=commands[profiles.indexOf(profile)]
  if(!argv||Object.keys(files).some(x=>!sourcePath(x)))throw Error('Unsupported test input.')
  const name='law-check-'+randomUUID()
- const args=['run','--rm','--pull=never','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=100','--memory=1g','--cpus=2','--tmpfs','/work:rw,noexec,nosuid,nodev,size=96m,mode=1777','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777','--env','HOME=/tmp','--env','CI=true','--env','npm_config_offline=true','--env','npm_config_update_notifier=false','-i',image,'node','-e',bootstrap]
+ const host=await dockerHost(signal)
+ const args=['--host',host,'run','--rm','--pull=never','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=100','--memory=1g','--cpus=2','--tmpfs','/work:rw,noexec,nosuid,nodev,size=96m,mode=1777','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777','--env','HOME=/tmp','--env','CI=true','--env','npm_config_offline=true','--env','npm_config_update_notifier=false','-i',image,'node','-e',bootstrap]
  try{
   const output=await command('docker',args,{input:JSON.stringify({files,argv}),timeout:125000,signal,maxBuffer:256000})
   const log=output.toString()
@@ -167,7 +202,7 @@ export async function testProject(files,profile,signal){
   return {passed:true,log:log.slice(-3500)}
  }catch(e){
   if(signal?.aborted||e.killed||e.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER'){
-   await command('docker',['rm','-f',name],{timeout:10000}).catch(()=>{})
+   await command('docker',['--host',host,'rm','-f',name],{timeout:10000}).catch(()=>{})
    signal?.throwIfAborted()
    throw Error('Test exceeded time or log budget. Review before retrying.')
   }

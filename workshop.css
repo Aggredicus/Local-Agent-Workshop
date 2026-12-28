@@ -232,3 +232,13 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
  .sourceChoices button{flex:1 1 auto}
  #offline{font-size:13px}
 }
+
+.setup{margin:12px 0 20px;padding:12px 14px;background:#0e151e;border:1px solid var(--line);border-radius:12px;color:var(--muted);font-size:14px}
+.setup .line{justify-content:space-between;flex-wrap:wrap}
+.setup button{font-size:13px;min-height:36px;padding:7px 12px}
+#setupResults ul{margin:12px 0 0;padding:8px 0 0;border-top:1px solid var(--line)}
+#setupResults li{display:grid;grid-template-columns:92px 1fr;gap:8px;padding:4px 0}
+#setupResults strong{color:var(--accent)}
+#setupResults [data-ok=no] strong{color:#ffce8c}
+#prepareImage code{display:block;margin:8px 0;overflow-wrap:anywhere;white-space:normal;color:var(--ink)}
+@media(max-width:540px){#setupResults li{grid-template-columns:1fr;gap:0}}

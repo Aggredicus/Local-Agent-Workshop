@@ -81,6 +81,11 @@
 <div id="resume" class="panel">
 <div class="line"><h2>Project source</h2><button id="importPacket" data-icon="download">Import handoff</button></div>
 <input type="file" accept=".json" id="packet" hidden>
+<div class="setup">
+<div class="line"><span>Check this PC before your first project or an offline session.</span><button id="checkSetup" aria-controls="setupResults">Check setup</button></div>
+<div id="setupResults" role="status" aria-live="polite"></div>
+<div id="prepareImage" hidden><code id="pullImage"></code><button id="copyImage">Copy command</button></div>
+</div>
 <div class="line"><label>Public GitHub repository<input id="repo" value="Aggredicus/Local-Agent-Workshop" placeholder="owner/repository" spellcheck="false"></label><label>Branch<input id="branch" value="law-next" spellcheck="false"></label></div>
 <button id="approveRepo" hidden>Approve repository on this PC</button>
 <div class="sourceChoices">

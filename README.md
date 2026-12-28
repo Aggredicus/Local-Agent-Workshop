@@ -8,6 +8,8 @@ The source branch and packaged preview can differ. Check the version in Help. In
 
 ### First project
 
+Select **Check setup** in Repository. LAW checks for local models, Git, a local Linux Docker engine and the pinned test image. It does not download anything. If the image is missing, copy the displayed command and run it in PowerShell while online. Choose a local Docker Desktop context. LAW refuses remote Docker endpoints before sending project files.
+
 1. In Repository, enter a public GitHub owner/repository and branch. Outside the built-in Aggredicus scope, select **Approve repository on this PC**. Check the exact name in Windows. Approval is saved locally. Only use projects you trust.
 2. **Connect or refresh GitHub** saves Git history. **Scan public branch** saves a filtered snapshot for patch-only work. Once prepared, reopen that source offline.
 3. Include editable file names in the task. **Select named files** suggests exact indexed paths from the request. Review the selection. Only enable the all-files option if every file must change.

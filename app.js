@@ -545,6 +545,33 @@ $('resumeLaw').onclick=()=>{
   $('objective').focus()
  }
 }
+$('checkSetup').onclick=async()=>{
+ const button=$('checkSetup'),results=$('setupResults')
+ button.disabled=true
+ $('prepareImage').hidden=true
+ results.textContent='Checking local tools and models…'
+ try{
+  const {git,engine,prepared,problem,image,models}=await api('project-setup',{})
+  const list=node('ul')
+  const add=(ok,name,detail)=>{
+   const line=node('li')
+   line.dataset.ok=ok?'yes':'no'
+   line.append(node('strong',name),node('span',detail))
+   list.append(line)
+  }
+  add(models>0,'Ollama',models===null?'Start Ollama and check again.':models?models+' installed model'+(models===1?'':'s'):'Use Models to download a local text model.')
+  add(git,'Git',git?'Available':'Install Git for Windows and reopen Workshop.')
+  add(engine,'Docker',engine?'Local Linux engine available':problem)
+  if(engine)add(prepared,'Test image',prepared?'Available offline':problem)
+  results.replaceChildren(list)
+  if(engine&&!prepared){
+   $('pullImage').textContent='docker pull '+image
+   $('prepareImage').hidden=false
+  }
+ }catch{results.textContent='Setup check interrupted. Reopen Workshop or try again.'}
+ finally{button.disabled=false;button.textContent='Check again'}
+}
+$('copyImage').onclick=()=>copyText($('pullImage').textContent)
 $('scan').onclick=()=>scanBranch(false)
 $('cached').onclick=()=>scanBranch(true)
 $('localGit').onclick=()=>scanBranch(true,true)

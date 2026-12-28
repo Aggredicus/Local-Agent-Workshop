@@ -1,7 +1,12 @@
 import {scopeReview,scopeWarning} from './scope.mjs'
-import {git,readRevision,propose} from './project.mjs'
+import {git,readRevision,propose,localDockerHost,projectSetup} from './project.mjs'
 import assert from 'node:assert/strict'
 import {runProject,checkPlan,revise,sourcePath,editable,context,testProject} from './project.mjs'
+for(const endpoint of ['tcp://example.org:2376','ssh://host','npipe:////remote/pipe/docker_engine','unix:////remote/pipe','',undefined]){
+ for(const os of ['win32','linux'])assert.throws(()=>localDockerHost(endpoint,os),/local Docker/)
+}
+for(const pipe of ['npipe:////./pipe/dockerDesktopLinuxEngine','npipe:////./pipe/docker_engine'])assert.equal(localDockerHost(pipe,'win32'),pipe)
+assert.ok(localDockerHost('unix:///var/run/docker.sock','linux'))
 const files={'a.mjs':'export const a = 1\n','b.mjs':'export const b = 2\n','test.mjs':"import {a} from './a.mjs';import {b} from './b.mjs';import assert from 'node:assert/strict';assert.equal(a+b,3)\n"}
 const paths=['a.mjs','b.mjs']
 const project={files,total:3,base:'a'.repeat(40),repo:'Aggredicus/fixture',branch:'main'}
@@ -57,6 +62,9 @@ try{
  await assert.rejects(propose(request),/Incomplete/)
 }finally{globalThis.fetch=savedFetch}
 if(live){
+ const setup=await projectSetup(AbortSignal.timeout(20000))
+ assert.ok(setup.git&&setup.engine&&setup.prepared,setup.problem)
+ console.log('Local Git, Linux engine and pinned image detected')
  const res=await testProject({'test.py':'import unittest\nclass Check(unittest.TestCase):\n def test_number(self): self.assertEqual(2+2,4)\n'},'python3 -m unittest discover',run.signal)
  assert.equal(res.passed,true)
  await assert.rejects(testProject({'empty.py':'pass'},'python3 -m unittest discover',run.signal),/No tests discovered/)

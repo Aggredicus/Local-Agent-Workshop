@@ -14,6 +14,9 @@ Start here
 
 Offline projects
 
+In Repository choose Check setup. Resolve any missing local tools, then
+run the check again. If the pinned image is missing, copy the command to
+PowerShell while online. Select a local Docker Desktop Linux engine.
 Connect or refresh GitHub once in Repository, then use Open local Git.
 Git mode commits passing edits locally. Patch-only mode has no commits.
 Review all changes before publishing. See README for Docker preparation.
