@@ -4,6 +4,14 @@
 
 **Current boundary** — Public Aggredicus repositories only. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
 
+## Overnight delivery
+
+- [x] Opt-in delivery for scoped LAW UI tasks with generated source and Chrome assertions.
+- [x] Publish a topic, open a PR, monitor the matching Actions run and retry failed PR checks within the task budget.
+- [x] Gate integration on Windows and Linux success, check the merge tree and verify the published artifact.
+- [x] Stage the desktop changes and restore the previous files if startup fails.
+- [ ] Add independent behavioral tests beyond visible text and support other repositories with their own policies.
+
 ## Local Git milestone
 
 - [x] Preserve history offline in a separate Git database. Check the expected head and commit verified paths atomically.

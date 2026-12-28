@@ -1,3 +1,5 @@
+import {deliver,validate} from './delivery.mjs'
+import {stageRelease} from './update.mjs'
 import {openGit,commitVerified,publish} from './continuity.mjs'
 import {scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
 import {spawn} from 'node:child_process'
@@ -127,6 +129,28 @@ async function repositoryJob(job,signal){
   active.phase=phase;active.partial+=entry;active.updated=Date.now()
  }
  const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
+ if(summary.delivery){
+  const night=summary.delivery
+  if(!night.integrated&&!night.pr){
+   const base=await openGit(root,spec.project,false,signal)
+   if(base.base!==spec.project.base||JSON.parse(base.files['package.json']).version!==version)throw Error('Installed version or local Git changed. Refresh and replan.')
+  }
+  const patch=await deliver({root,job,spec,night,save:saveSummary,report,checkpoint,signal,ollama})
+  signal.throwIfAborted()
+  const stage=await stageRelease(night,spec.project,signal)
+  signal.throwIfAborted()
+  if(scanning||pull?.running||downloads()?.running)throw Error('Release ready. Desktop busy. Install the verified release after other work finishes.')
+  summary.commit=night.commit
+  night.stage=stage;night.phase='Installing';night.installStarted=Date.now()
+  saveSummary()
+  sql("UPDATE jobs SET status='Installing',result=? WHERE id=? AND status='Running'").run(patch,job.id)
+  const child=spawn(process.execPath,[fileURLToPath(new URL('update.mjs',import.meta.url)),'--install',String(job.id),stage,String(process.pid)],{detached:true,windowsHide:true,stdio:'ignore'})
+  try{await new Promise((resolve,reject)=>{child.once('spawn',resolve);child.once('error',reject)})}
+  catch(e){sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id);throw e}
+  child.unref()
+  db.close()
+  process.exit(0)
+ }
  if(summary.managed&&!spec.used&&!spec.baseline){
   const latest=await openGit(root,spec.project,false,signal)
   if(summary.after){
@@ -151,6 +175,19 @@ async function repositoryJob(job,signal){
 }
 async function projects(req,send,q){
  try{
+  if(req.url==='/authorize-delivery'){
+   if(process.platform!=='win32'||!Number.isSafeInteger(q.id)||authorizing)throw Error('Windows confirmation unavailable or already open.')
+   const item=sql("SELECT summary,source FROM projects JOIN jobs USING(id) WHERE id=? AND status='Planned'").get(q.id)
+   if(!item)throw Error('Only backlog items may be authorized.')
+   validate(JSON.parse(item.source),JSON.parse(item.summary),q.selector)
+   authorizing=true
+   try{
+    const proc=spawn(process.execPath,[fileURLToPath(new URL('arm.mjs',import.meta.url)),String(q.id),q.selector,'--dialog'],{windowsHide:true,stdio:'ignore'})
+    await new Promise((resolve,reject)=>{proc.once('error',reject);proc.once('exit',code=>code===0?resolve():reject(Error('No approval recorded. For a long task use LAW Overnight.cmd.')))})
+    wake()
+    return send({ok:true})
+   }finally{authorizing=false}
+  }
   if(req.url==='/publish-review')return send(await publish(root,q,AbortSignal.timeout(100000)))
   if(req.url==='/start-plan'){
    if(!sql("UPDATE jobs SET status='Queued',due=? WHERE id=? AND kind='Project' AND status='Planned'").run(Date.now(),q.id).changes)throw Error('This task is no longer in the backlog.')
@@ -211,23 +248,29 @@ async function projects(req,send,q){
  }catch(e){return send({error:e.message.slice(0,400)},400)}
 }
 
-let active
+let active,authorizing=false
 async function work(){
  if(active)return
+ const installing=sql("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing' LIMIT 1").get()
+ if(installing){
+  if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>180000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
+  return
+ }
  const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') WHERE j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
  if(!job)return
  const controller=new AbortController()
  active={id:job.id,controller,started:Date.now(),partial:'',phase:job.pkg?'Checking npm':'Waiting for model'}
  let budget=1800000
  if(job.kind==='Project'){
-  sql('UPDATE projects SET deadline=? WHERE id=? AND deadline=0').run(Date.now()+7200000,job.id)
+  const armed=JSON.parse(sql('SELECT summary FROM projects WHERE id=?').get(job.id).summary).delivery
+  sql('UPDATE projects SET deadline=? WHERE id=? AND deadline=0').run(Date.now()+(armed?21600000:7200000),job.id)
   budget=sql('SELECT deadline FROM projects WHERE id=?').get(job.id).deadline-Date.now()
  }
  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(Math.max(1,budget))])
  const finish=(state,text)=>sql("UPDATE jobs SET status=?,result=? WHERE id=? AND status='Running'").run(state,text,job.id)
  try{
   sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id)
-  if(budget<=0)throw Error('The two-hour project deadline expired.')
+  if(budget<=0)throw Error('The project deadline expired.')
   if(job.model==='auto'){
    const recent=sql("SELECT model,status FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
    const pick=choose(job,await installed(),os.freemem(),recent,preferences())
@@ -291,7 +334,7 @@ async function work(){
   }
   finish('Done',active.partial+(reason==='length'?'\n[Output limit reached]':'')+(source?'\n\nSource • '+source:''))
  }catch(e){
-  const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its two-hour deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
+  const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
   finish('Failed',reason)
  }
  finally{active=null;if(job.kind==='Project')wake()}
@@ -314,7 +357,7 @@ const server=http.createServer(async(req,res)=>{
    let inventory=[],ollamaOnline=false
    try{inventory=await installed();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
-   const board=sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
+   const board=sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
    return send({board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
@@ -336,6 +379,7 @@ const server=http.createServer(async(req,res)=>{
    return send(row)
   }
   if(req.method!=='POST')return send({},404)
+  if(sql("SELECT 1 FROM jobs WHERE status='Installing' LIMIT 1").get())return send({error:'Finishing desktop update.'},503)
   let body=''
   req.setEncoding('utf8')
   for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
@@ -347,7 +391,7 @@ const server=http.createServer(async(req,res)=>{
    else sql('DELETE FROM defaults WHERE role=?').run(role)
    return send({ok:true})
   }
-  if(req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
+  if(req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{
@@ -388,4 +432,5 @@ server.listen(17461,'127.0.0.1',()=>{
  db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
  wake()
  setInterval(work,1000)
+ setInterval(wake,15000)
 })

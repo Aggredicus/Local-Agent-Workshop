@@ -5,7 +5,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(['project-scan','publish-review'].includes(path)?125000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(['authorize-delivery','project-scan','publish-review'].includes(path)?125000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -546,7 +546,7 @@ function renderReport(j,same){
  const r=j.project
  $('runReport').hidden=!r
  if(!r)return
- $('runSummary').textContent=(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
+ $('runSummary').textContent=(r.delivery?'Overnight · '+r.delivery.phase+(r.delivery.pr?' · PR #'+r.delivery.pr:'')+' · ':'')+(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
  $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
  $('reportFile').onclick=()=>{
   const a=node('a');a.download='LAW-run-'+j.id+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({id:j.id,model:j.model,status:j.status,task:j.prompt,...r,result:j.result},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
@@ -579,7 +579,7 @@ function renderBoard(){
  $('board').dataset.key=key
  $('boardCount').textContent=rows.length+' tasks'
  $('board').replaceChildren()
- for(const [name,states] of [['Backlog',['Planned']],['In progress',['Queued','Running']],['Review',['Done']],['Stopped',['Failed','Cancelled']]]){
+ for(const [name,states] of [['Backlog',['Planned']],['In progress',['Queued','Running','Installing']],['Review',['Done']],['Stopped',['Failed','Cancelled']]]){
   const list=rows.filter(r=>states.includes(r.status))
   const section=node('section')
   section.append(node('h3',name+' · '+list.length))
@@ -587,12 +587,23 @@ function renderBoard(){
    const card=node('div'),open=node('button','#'+r.id+' · '+r.title)
    open.onclick=()=>go('task-'+r.id)
    card.append(open,node('small',r.repo.split('/').pop()+' / '+r.branch+' · '+(r.sha?r.sha.slice(0,10):r.status)+(r.predecessor?' · after #'+r.predecessor:'')))
+   if(r.delivery)card.append(node('small','Overnight · '+r.delivery))
    if(r.status==='Planned'){
     const start=node('button','Start #'+r.id)
     start.onclick=async()=>{
      try{await api('start-plan',{id:r.id});await refresh()}catch(e){notify(e.message)}
     }
     card.append(start)
+    if(r.managed&&r.repo==='Aggredicus/Local-Agent-Workshop'&&r.branch==='law-next'){
+     const arm=node('button','Authorize overnight')
+     arm.onclick=async()=>{
+      const selector=prompt('Existing visible element ID for the regression, without #. Review the Windows confirmation to authorize this task.')
+      if(!selector)return
+      arm.disabled=true
+      try{await api('authorize-delivery',{id:r.id,selector});await refresh();go('task-'+r.id)}catch(e){notify(e.message)}finally{arm.disabled=false}
+     }
+     card.append(arm)
+    }
    }
    section.append(card)
   }
