@@ -30,8 +30,9 @@ let polls=0
 const run={...success,event:'pull_request',head_sha:id(4),head_repository:{full_name:repo},id:42}
 const monitored=await checks(async path=>path.includes('/jobs?')?{jobs}:{workflow_runs:[++polls===1?{...run,head_sha:id(3)}:run]},id(4),'pull_request',false,signal,()=>{},async()=>{})
 assert.ok(monitored.passed&&polls===2)
-async function cycle({moved=false,limit=2,blocked=false,releaseFail=false}={}){
- let head,attempt=0,merged=false,main=id(2),promoted=false
+async function cycle({moved=false,limit=2,blocked=false,releaseFail=false,intervene=false,required=false,lost=''}={}){
+ let head,attempt=0,merged=false,main=id(2),promoted=false,durable
+ let pushes=0,opened=0,merges=0,promotions=0
  const branch='law/overnight-56-'+id(1).slice(0,10)
  const job={id:56,prompt:'Update button',model:'demo',due:1}
  const night={selector:'demo',requestedModel:'demo',approval:approvalFor(job,p,{...spec,attempts:limit},'demo')}
@@ -44,16 +45,16 @@ async function cycle({moved=false,limit=2,blocked=false,releaseFail=false}={}){
   if(path==='/git/commits'){assert.ok(merged);return {sha:id(7),tree:{sha:body.tree}}}
   if(path.startsWith('/git/commits/'))return {tree:{sha:merged?id(5):id(0)}}
   if(path.startsWith('/pulls?'))return []
-  if(path==='/pulls')return {number:17}
-  if(path==='/pulls/17')return {head:{sha:head,ref:branch,repo:{full_name:repo}},base:{sha:p.base,ref:'law-next'},state:'open',mergeable:true}
-  if(path.includes('/reviews?'))return blocked?[{state:'CHANGES_REQUESTED'}]:[]
-  if(path.endsWith('/merge')){assert.equal(body.sha,head);assert.equal(attempt,2);merged=true;return {merged,sha:id(6)}}
-  if(path==='/git/refs/heads/main'){assert.equal(method,'PATCH');assert.equal(body.force,false);main=body.sha;promoted=true;return {}}
+  if(path==='/pulls'){opened++;return {number:17}}
+  if(path==='/pulls/17')return {head:{sha:head,ref:branch,repo:{full_name:repo}},base:{sha:p.base,ref:'law-next'},state:merged?'closed':'open',merged,merge_commit_sha:merged?id(6):null,mergeable:true,mergeable_state:required?'blocked':'clean'}
+  if(path.includes('/reviews?'))return blocked||intervene&&attempt===2?[{state:'CHANGES_REQUESTED'}]:[]
+  if(path.endsWith('/merge')){assert.equal(body.sha,head);assert.equal(attempt,2);merged=true;merges++;if(lost==='merge')throw Error('Reply lost');return {merged,sha:id(6)}}
+  if(path==='/git/refs/heads/main'){assert.equal(method,'PATCH');assert.equal(body.force,false);main=body.sha;promoted=true;promotions++;if(lost==='promote')throw Error('Reply lost');return {}}
   if(path.startsWith('/releases/tags/'))return {tag_name:'desktop-'+main,assets:[{name:'Local-Agent-Workshop-0.4.0-rc.3-windows.zip',digest:'sha256:'+'a'.repeat(64),size:500}]}
   throw Error('Unexpected '+path)
  }
- const result=await deliver({root:tmpdir(),job,spec:{...spec,attempts:limit},night,signal,api,save(){},report(){},checkpoint(){},
-  push:async sha=>{head=sha},
+ const resume=current=>deliver({root:tmpdir(),job,spec:{...spec,attempts:limit},night:current,signal,api,save(){durable=structuredClone(current)},report(){},checkpoint(){},
+  push:async sha=>{if(intervene&&attempt===2)assert.fail('Pushed after review objection');head=sha;pushes++},
   run:async(s,{checkpoint})=>{
    if(attempt)assert.match(s.feedback,/Chrome/)
    checkpoint({...s,baseline:'passed',used:++attempt,changes:{'index.html':'After'}})
@@ -63,9 +64,16 @@ async function cycle({moved=false,limit=2,blocked=false,releaseFail=false}={}){
   wait:async(_,sha,event,release)=>({passed:release?!releaseFail:attempt>1,feedback:'Chrome failed'}),
   refresh:async(_,q)=>({base:q.branch==='main'?main:id(6)})
  })
- assert.ok(promoted&&merged&&night.digest&&result==='diff')
+ if(lost)await assert.rejects(resume(night),/Reply lost/)
+ const result=await resume(lost?structuredClone(durable):night)
+ assert.ok(promoted&&merged&&durable.digest&&result==='diff')
+ assert.deepEqual([pushes,opened,merges,promotions],[2,1,1,1])
 }
 await cycle()
+await cycle({lost:'merge'})
+await cycle({lost:'promote'})
+await assert.rejects(cycle({intervene:true}),/reviewer/)
+await assert.rejects(cycle({required:true}),/blocked/)
 assert.throws(()=>validate(p,{...spec,lessons:[{text:'other'}]},'demo'))
 assert.throws(()=>validate(p,{...spec,attempts:5},'demo'))
 assert.throws(()=>validate({...p,files:{...p.files,'regressions.json':JSON.stringify(rules)}},spec,'demo'))
@@ -88,6 +96,17 @@ try{
  }
  await assert.rejects(replaceFiles(dest,stage,async()=>{assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'new');throw Error('Startup failed')}),/Startup failed/)
  assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'old')
+ const second=join(stage,'second')
+ mkdirSync(second)
+ for(const f of ['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json'])writeFileSync(join(second,f),'candidate')
+ await assert.rejects(replaceFiles(dest,second,async()=>{
+  writeFileSync(join(dest,'app.js'),'operator edit')
+  throw Error('Startup failed')
+ }),/Manual recovery required/)
+ assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'operator edit')
+ assert.equal(readFileSync(join(second,'prior','app.js'),'utf8'),'old')
+ assert.equal(readFileSync(join(dest,'index.html'),'utf8'),'old')
+ writeFileSync(join(dest,'app.js'),'old')
  const digest=text=>createHash('sha256').update(text).digest('hex')
  const inventory={'app.js':{prior:digest('old'),next:digest('new')}}
  writeFileSync(join(stage,'app.js'),'stale')

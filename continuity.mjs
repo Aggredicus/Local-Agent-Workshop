@@ -61,7 +61,7 @@ export async function publish(root,p,signal,approve){
   signal.throwIfAborted()
   if(await ref(dir,lane)!==s.base||await fetchHead(dir,p,signal)!==s.remoteBase)throw Error('GitHub moved. Refresh and reconcile before publishing.')
   try{
-   await git(dir,['-c','credential.helper=manager','push','--no-verify','--no-follow-tags',remote(p),s.base+':refs/heads/'+s.review],undefined,signal)
+   await git(dir,['-c','credential.helper=','-c','credential.helper=manager','push','--no-verify','--no-follow-tags',remote(p),s.base+':refs/heads/'+s.review],undefined,signal)
   }catch{throw Error('Push not confirmed. Check GitHub and your Git Credential Manager sign-in. Local commits are safe.')}
   return {url:'https://github.com/'+p.repo+'/compare/'+p.branch+'...'+s.review}
  })
