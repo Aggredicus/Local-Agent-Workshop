@@ -1,12 +1,24 @@
 import {permitted,childEnv} from './operator.mjs'
 import {execFile} from 'node:child_process'
-import {randomUUID} from 'node:crypto'
+import {createHash,randomUUID} from 'node:crypto'
 import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {dirname,join} from 'node:path'
 import {tmpdir} from 'node:os'
 
 export const image='node@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63'
 export const profiles=['npm test','node --test','python3 -m unittest discover']
+export const digest=value=>createHash('sha256').update(value).digest('hex')
+export function failureCause(message){
+ if(/docker|test container|missing baseline|image unavailable|no tests discovered|ENOENT|ENOSPC|memory|dependencies|test exceeded/i.test(message))return 'setup'
+ if(/cancel|deadline|aborted/i.test(message))return 'interrupted'
+ if(/branch|predecessor|revision|diverged|moved/i.test(message))return 'revision'
+ if(/approval|authorization|reviewer|permission/i.test(message))return 'policy'
+ if(/fetch failed|ollama failed|model unavailable|local generation failed/i.test(message))return 'service'
+ return 'unknown'
+}
+export function proofFor(spec,patch){
+ return {version:1,base:spec.project.base,patch:digest(patch),plan:digest(JSON.stringify(spec.contract??null)),profile:spec.profile,attempt:spec.used}
+}
 export function acceptance(spec,files){
  const misses=spec.paths.filter(p=>files[p]===spec.project.files[p])
  if(spec.all&&misses.length)return 'Change every selected target. Still unchanged: '+misses.join(', ')
@@ -281,21 +293,23 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
    signal.throwIfAborted()
    if(outcome.passed){
     const patch=await diff(base,files,paths)
+    spec.proof=proofFor(spec,patch)
     save()
     report('Ready for review · '+paths.filter(p=>base[p]!==files[p]).length+' files changed')
     return patch
    }
+   spec.lastCause='test'
    feedback='Current candidate failed. Repair the current files. '+outcome.log
    spec.needsCheck=false;save()
   }
-  if((spec.used||0)>=attempts)throw Error('Attempt budget exhausted. '+feedback.slice(-450))
+  if((spec.used||0)>=attempts)throw Object.assign(Error('Attempt budget exhausted. '+feedback.slice(-450)),{lawCause:spec.lastCause||'unknown'})
   spec.used=(spec.used||0)+1
   save()
   report('Planning edits · '+spec.used+'/'+attempts)
   const start=Date.now()
   let stats={}
   try{
-   const requirements=[prompt,spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
+   const requirements=[prompt,...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
    const edits=await generate({project:{...project,files},paths,prompt:requirements,model,feedback,signal,ollama,metrics:m=>{stats=m}})
    signal.throwIfAborted()
    const candidate=revise(files,paths,edits)
@@ -308,6 +322,13 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
    report('Patch checked · '+edits.length+' replacements')
   }catch(e){
    signal.throwIfAborted()
+   const cause=failureCause(e.message)
+   if(['service','setup','interrupted'].includes(cause)){
+    record('Edit','interrupted',start,{detail:cause})
+    save()
+    throw e
+   }
+   spec.lastCause=/unique anchor|No match|Ambiguous match|Output limit|Invalid JSON|replacements|outside approved|Repeated identical|Invalid replacement|Required literal missing|Change every selected/i.test(e.message)?'model':'unknown'
    feedback='Previous attempt rejected. '+e.message.slice(0,500)
    record('Edit','rejected',start,{...stats,detail:feedback})
    report('Edit rejected',feedback)

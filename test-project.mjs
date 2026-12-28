@@ -1,5 +1,5 @@
-import {scopeReview,scopeWarning} from './scope.mjs'
-import {git,readRevision,propose,localDockerHost,projectSetup} from './project.mjs'
+import {scopeReview,scopeWarning,contractFor} from './scope.mjs'
+import {failureCause,proofFor,git,readRevision,propose,localDockerHost,projectSetup} from './project.mjs'
 import assert from 'node:assert/strict'
 import {runProject,checkPlan,revise,sourcePath,editable,context,testProject} from './project.mjs'
 for(const endpoint of ['tcp://example.org:2376','ssh://host','npipe:////remote/pipe/docker_engine','unix:////remote/pipe','',undefined]){
@@ -41,6 +41,14 @@ const scope=scopeReview(task,['README.md','app.js','workshop.css'],wrong)
 assert.deepEqual(scope.named,['app.js','workshop.css'])
 assert.match(scopeWarning(scope,true),/workshop\.css.*README\.md/)
 assert.equal(scopeWarning(scopeReview(task,scope.named,scope.named),true),'')
+assert.throws(()=>contractFor('Advance LAW Airgap\nImplement an offline workflow and run tests.',['README.md'],'npm test'),/documentation/)
+assert.ok(contractFor('Document how to implement local testing',['README.md'],'npm test'))
+const plan=contractFor(task,scope.named,'npm test','Show scheduled time\nPreserve links')
+assert.equal(plan.criteria.length,2)
+assert.throws(()=>contractFor(task,scope.named,'npm test','row\n'.repeat(9)))
+assert.equal(failureCause('Docker engine unavailable'),'setup')
+assert.notEqual(proofFor({...spec(),contract:plan},patch).patch,proofFor({...spec(),contract:plan},patch+'x').patch)
+assert.notEqual(proofFor({...spec(),contract:plan},patch).plan,proofFor(spec(),patch).plan)
 let tests=0
 await assert.rejects(runProject({...spec(),all:true,attempts:1},{...run,generate:async()=>[one],test:async()=>{tests++;return {passed:true,log:'ok'}}}),/Still unchanged: b.mjs/)
 assert.equal(tests,1,'No container spin-up for a known scope failure')

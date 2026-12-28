@@ -13,4 +13,8 @@ assert.equal(route('Ask','python'),'qwen2.5-coder:7b')
 assert.equal(route('Ask','hello'),'llama3.2:3b')
 assert.equal(route('Ask','python',110,[{model:'qwen2.5-coder:7b',status:'Failed'}]),'qwen3-coder:30b')
 assert.throws(()=>route('Plan','',5))
-console.log('8 routing tests passed')
+for(const cause of ['setup','policy','service','interrupted','unknown',undefined]){
+ assert.equal(route('Project','Fix the queue',110,[{model:'qwen3-coder:30b',status:'Failed',cause}]),'qwen3-coder:30b')
+}
+assert.notEqual(route('Project','Fix the queue',110,[{model:'qwen3-coder:30b',status:'Failed',cause:'model'}]),'qwen3-coder:30b')
+console.log('Routing, resource limits and model failure attribution passed')

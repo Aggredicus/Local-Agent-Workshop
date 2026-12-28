@@ -1,9 +1,9 @@
 import {validRepo,permitted,trustPublic,childEnv,confirmWindows} from './operator.mjs'
-import {scopeReview,scopeWarning} from './scope.mjs'
+import {contractFor,scopeReview,scopeWarning} from './scope.mjs'
 import {deliver,validate} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
 import {openGit,commitVerified,publish} from './continuity.mjs'
-import {projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
+import {digest,failureCause,projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
@@ -21,6 +21,10 @@ db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT 
 db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)")
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
+db.exec('CREATE TABLE IF NOT EXISTS task_events(seq INTEGER PRIMARY KEY,task INTEGER NOT NULL,at INTEGER NOT NULL,kind TEXT NOT NULL,data TEXT NOT NULL); CREATE INDEX IF NOT EXISTS task_events_job ON task_events(task,kind,seq)')
+function event(id,kind,data){
+ sql('INSERT INTO task_events(task,at,kind,data) VALUES(?,?,?,?)').run(id,Date.now(),kind,JSON.stringify(data))
+}
 db.exec('CREATE TABLE IF NOT EXISTS public_repos(repo TEXT PRIMARY KEY COLLATE NOCASE)')
 for(const {repo} of sql('SELECT repo FROM public_repos').all())if(validRepo(repo))trustPublic(repo)
 const smoke=process.argv.includes('--package-smoke')&&!!process.send
@@ -143,7 +147,19 @@ async function repositoryJob(job,signal){
   sql("UPDATE projects SET log=substr(log||?,-48000) WHERE id=?").run(entry,job.id)
   active.phase=phase;active.partial=(active.partial+entry).slice(-48000);active.updated=Date.now()
  }
- const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
+ let recorded=JSON.parse(row.progress).evidence?.length||0
+ const checkpoint=({project,...rest})=>{
+  db.exec('BEGIN')
+  try{
+   sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
+   for(const entry of (rest.evidence||[]).slice(recorded)){
+    const {stage,status,attempt,ms,command,tokens}=entry
+    event(job.id,'check',{stage,status,attempt,ms,command,tokens,base:project.base})
+   }
+   recorded=rest.evidence?.length||0
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+ }
  if(summary.delivery){
   const night=summary.delivery
   if(!night.integrated&&!night.pr){
@@ -273,7 +289,8 @@ async function projects(req,send,q){
   const review=scopeReview(prompt,describe(p).files.filter(f=>f.editable).map(f=>f.path),paths)
   const warning=scopeWarning(review,q.all===true)
   if(warning&&q.reviewedScope!==warning)throw Error('Review file selection. '+warning)
-  const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected}
+  const contract=contractFor(prompt,paths,profile,q.criteria)
+  const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected,contract}
   const after=q.after||null
   if(after){
    const prior=sql("SELECT summary FROM projects WHERE id=?").get(after)
@@ -286,6 +303,7 @@ async function projects(req,send,q){
   try{
    id=sql("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Project',?,?,'',?,'Queued')").run(model,prompt,due).lastInsertRowid
    sql('INSERT INTO projects(id,source,progress,summary,awake) VALUES(?,?,?,?,?)').run(id,JSON.stringify(p),JSON.stringify(data),JSON.stringify(summary),q.awake===true?1:0)
+   event(id,'planned',{base:p.base,plan:digest(JSON.stringify(contract)),attempts})
    if(q.planned===true)sql("UPDATE jobs SET status='Planned' WHERE id=?").run(id)
    db.exec('COMMIT')
   }catch(e){db.exec('ROLLBACK');throw e}
@@ -318,7 +336,7 @@ async function work(){
   if(!sql("UPDATE jobs SET status='Running' WHERE id=? AND status='Queued'").run(job.id).changes)return
   if(budget<=0)throw Error('The project deadline expired.')
   if(job.model==='auto'){
-   const recent=sql("SELECT model,status FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
+   const recent=sql("SELECT model,status,(SELECT json_extract(data,'$.cause') FROM task_events WHERE task=jobs.id AND kind='failure' ORDER BY seq DESC LIMIT 1) cause FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
    const pick=choose(job,await installed(),os.freemem(),recent,preferences())
    job.model=pick.model
    sql("UPDATE jobs SET model=? WHERE id=?").run(job.model,job.id)
@@ -383,6 +401,7 @@ async function work(){
   finish('Done',active.partial+(reason==='length'?'\n[Output limit reached]':'')+(source?'\n\nSource • '+source:''))
  }catch(e){
   const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
+  if(!signal.aborted)event(job.id,'failure',{cause:e.lawCause||failureCause(reason)})
   finish('Failed',reason)
  }
  finally{active=null;if(job.kind==='Project')wake()}
@@ -425,13 +444,16 @@ const server=http.createServer(async(req,res)=>{
     row.children=sql('SELECT id FROM replies WHERE parent=? ORDER BY id DESC').all(row.id).map(r=>r.id)
    }
    if(row.kind==='Project'){
-    const run=sql("SELECT summary,log,deadline,awake,json_extract(progress,'$.used') used,json_extract(progress,'$.baseline') baseline,json_extract(progress,'$.evidence') evidence FROM projects WHERE id=?").get(row.id)
+    const run=sql("SELECT summary,log,deadline,awake,json_extract(progress,'$.used') used,json_extract(progress,'$.baseline') baseline,json_extract(progress,'$.evidence') evidence,json_extract(progress,'$.proof') proof FROM projects WHERE id=?").get(row.id)
     const summary=JSON.parse(run.summary)
     if(summary.delivery){
      const {phase,pr,commit,integrated,main}=summary.delivery
      summary.delivery={phase,pr,commit,integrated,main}
     }
-    row.project={...summary,used:run.used,baseline:run.baseline,evidence:JSON.parse(run.evidence||'[]'),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
+    const proof=JSON.parse(run.proof||'null')
+    const valid=!!(row.status==='Done'&&proof&&proof.base===summary.base&&proof.profile===summary.profile&&proof.plan===digest(JSON.stringify(summary.contract??null))&&proof.patch===digest(row.result))
+    const journal=sql('SELECT seq,at,kind,data FROM task_events WHERE task=? ORDER BY seq').all(row.id).map(e=>({...e,data:JSON.parse(e.data)}))
+    row.project={...summary,proof:valid?proof:null,journal,used:run.used,baseline:run.baseline,evidence:JSON.parse(run.evidence||'[]'),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
    }
    if(row.kind==='Continue'){
     const {text,...meta}=JSON.parse(sql('SELECT data FROM snapshots WHERE id=?').get(row.id).data)
@@ -465,6 +487,7 @@ const server=http.createServer(async(req,res)=>{
    const q=JSON.parse(body)
    try{
     if(req.url==='/continue'&&(!q.base||typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)))return send({error:'Confirm a pinned revision, prompt and local model.'},400)
+    if(req.url==='/continue')contractFor(prompt,[q.path],'proposal')
     const file=await snapshot(q)
     if(req.url==='/snapshot')return send(file)
     db.exec('BEGIN')

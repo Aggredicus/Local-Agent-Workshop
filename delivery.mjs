@@ -12,7 +12,7 @@ const sha=/^[a-f0-9]{40}$/
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg)}
 const allowed=['app.js','index.html','workshop.css']
 export function approvalFor(job,p,s,selector,model=job.model){
- const fields=[job.id,job.due,job.prompt,model,p.repo,p.branch,p.base,s.paths,s.profile,s.attempts,!!s.all,s.expected,s.lessons||[],selector]
+ const fields=[job.id,job.due,job.prompt,model,p.repo,p.branch,p.base,s.paths,s.profile,s.attempts,!!s.all,s.expected,s.lessons||[],selector,s.contract??null]
  return createHash('sha256').update(JSON.stringify(fields)).digest('hex')
 }
 export function validate(p,s,selector){

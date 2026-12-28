@@ -12,11 +12,11 @@ export function choose(job,inventory,free,recent,defaults={}){
  if(defaults[role])preferences.unshift(defaults[role])
  const viable=inventory.filter(m=>m.size*1.2+12*2**30<free)
  const ranked=viable.map(m=>{
- const history=recent.filter(r=>r.model===m.name).slice(0,3)
+ const history=recent.filter(r=>r.model===m.name&&(r.status==='Done'||r.cause==='model'||(job.kind!=='Project'&&!r.cause))).slice(0,3)
  const failures=history.filter(r=>r.status==='Failed').length
  const pos=preferences.indexOf(m.name)
  return {name:m.name,score:(pos<0?15+m.size/1e10:pos)+failures*4}
  }).sort((a,b)=>a.score-b.score)
  if(!ranked.length)throw Error('No local model fits the free RAM estimate. Close other applications or choose a smaller model.')
- return {model:ranked[0].name,reason:'Auto · '+role+(defaults[role]===ranked[0].name?' · preferred':'')+' · '+viable.length+' candidates within RAM budget'+(recent.some(r=>r.status==='Failed')?' · recent failures weighted':'')}
+ return {model:ranked[0].name,reason:'Auto · '+role+(defaults[role]===ranked[0].name?' · preferred':'')+' · '+viable.length+' candidates within RAM budget'+(recent.some(r=>r.status==='Failed'&&(r.cause==='model'||(job.kind!=='Project'&&!r.cause)))?' · recent failures weighted':'')}
 }

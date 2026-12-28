@@ -1,4 +1,4 @@
-import {scopeReview,scopeWarning} from './scope.mjs'
+import {feasible,scopeReview,scopeWarning} from './scope.mjs'
 const $=id=>document.getElementById(id)
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -265,7 +265,7 @@ function renderJob(j,waiting,current,progress){
  $('studio').hidden=j.kind!=='Scene'||j.status!=='Done';$('studio').href='/studio.html#'+j.id
  $('title').textContent=j.kind+' #'+j.id
  $('state').hidden=false;$('state').dataset.state=j.status
- const dot=node('span');dot.className='dot';$('state').replaceChildren(dot,j.status)
+ const dot=node('span');dot.className='dot';$('state').replaceChildren(dot,j.status==='Done'&&(j.repository||j.project)?(j.project?.commit?'Committed':'Proposed'):j.status)
  $('info').textContent=(j.route?j.route+' → ':'')+j.model+' · '+new Date(j.due).toLocaleString()+(j.pkg?' · npm '+j.pkg:'')
  $('details').hidden=false
  if(!same){$('details').open=j.kind!=='Scene'&&j.prompt.length<500;$('request').textContent=j.prompt}
@@ -315,7 +315,7 @@ function renderJob(j,waiting,current,progress){
  $('diff').hidden=!(j.repository||j.project)||j.status!=='Done'
  if(j.repository||j.project){
   const r=j.repository||j.project
-  $('info').textContent+=' · '+r.repo+' @ '+r.base.slice(0,10)+' / '+(r.path||r.paths.join(', '))+(j.status==='Done'?(j.project?' · Selected checks passed.':' · Git apply checked in isolation. Project tests pending.'):'')
+  $('info').textContent+=' · '+r.repo+' @ '+r.base.slice(0,10)+' / '+(r.path||r.paths.join(', '))+(j.status==='Done'?(j.project?(j.project.proof?' · Checked patch · Outcome awaiting review.':' · Review the saved evidence.'):' · Git apply checked in isolation. Project tests pending.'):'')
   $('diff').onclick=()=>{
    const link=document.createElement('a')
    link.href=URL.createObjectURL(new Blob([j.result],{type:'text/plain'}));link.download='LAW-'+r.base.slice(0,10)+'-'+j.id+'.patch';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
@@ -324,8 +324,8 @@ function renderJob(j,waiting,current,progress){
  $('handoff').hidden=false
  $('handoff').onclick=()=>{
  const p=j.project
- const criteria=p?[p.all?'Change each selected file.':'',p.expected?'Required text: '+p.expected:''].filter(Boolean):[]
- const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:(j.repository||j.project)?.repo||null,baseCommit:(j.repository||j.project)?.base||null,branch:(j.repository||j.project)?.branch||null,worktree:null},acceptanceCriteria:criteria,allowedPaths:j.project?.paths||(j.repository?[j.repository.path]:[]),checks:p?.evidence||[],artifacts:p?.commit?[{kind:'localCommit',sha:p.commit}]:[],nextStep:j.status==='Failed'?'Review the failed checks and edit scope before retrying.':'Confirm repository, scope and checks before editing.',publishApproved:false}
+ const criteria=p?[...(p.contract?.criteria||[]).map(c=>c.text).filter(t=>!j.prompt.includes(t)),p.all?'Change each selected file.':'',p.expected?'Required text: '+p.expected:''].filter(Boolean):[]
+ const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:(j.repository||j.project)?.repo||null,baseCommit:(j.repository||j.project)?.base||null,branch:(j.repository||j.project)?.branch||null,worktree:null},acceptanceCriteria:criteria,allowedPaths:j.project?.paths||(j.repository?[j.repository.path]:[]),checks:p?.evidence||[],proof:p?.proof||null,artifacts:p?.commit?[{kind:'localCommit',sha:p.commit}]:[],nextStep:j.status==='Failed'?'Review the failed checks and edit scope before retrying.':'Confirm repository, scope and checks before editing.',publishApproved:false}
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));link.download='LAW-task-'+j.id+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
  }
 
@@ -504,10 +504,11 @@ function updateTargets(){
  $('useNamed').disabled=review.named.length>6||(!review.missing.length&&!review.extra.length)
  $('clearFiles').disabled=!targets.size
  const warning=scopeWarning(review,$('allTargets').checked)
- $('scopeNote').textContent=warning||(!targets.size?'Select one to six editable files to continue.':!$('objective').value.trim()?'Enter the task above.':!online.length?'Start Ollama and choose a local model to run. You can still plan with Auto.':'')
+ const blocker=feasible($('objective').value,[...targets])
+ $('scopeNote').textContent=blocker||warning||(!targets.size?'Select one to six editable files to continue.':!$('objective').value.trim()?'Enter the task above.':!online.length?'Start Ollama and choose a local model to run. You can still plan with Auto.':'')
  $('scopeNote').classList.toggle('warning',!!warning)
  $('targetCount').textContent=targets.size+'/6 selected · '+[...targets].join(', ')
- $('planTask').disabled=!targets.size||projectBusy||!$('objective').value.trim()
+ $('planTask').disabled=!!blocker||!targets.size||projectBusy||!$('objective').value.trim()
  $('runProject').disabled=$('planTask').disabled||!online.length
  $('projectModel').textContent='Model · '+$('repoModel').value
 }
@@ -622,7 +623,7 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }
@@ -635,6 +636,7 @@ function renderReport(j,same){
   if($('objective').value.trim()&&$('objective').value!==j.prompt&&!confirm('Replace the current project draft?'))return
   invalidate();forget()
   $('repo').value=r.repo;$('branch').value=r.branch;$('objective').value=j.prompt
+  $('criteria').value=(r.contract?.criteria||[]).map(c=>c.text).filter(t=>!j.prompt.includes(t)).join('\n')
   $('expected').value=r.expected||'';$('startProject').value='';$('allTargets').checked=false
   $('awake').checked=false;$('attempts').value=r.attempts;expected=r.base
   $('path').value='';$('single').open=false
@@ -642,6 +644,10 @@ function renderReport(j,same){
   go('repository')
  }
  const evidence=r.evidence||[]
+ const artifact=r.commit?'Local commit':j.status==='Done'?'Patch proposed':'No completed patch'
+ const failure=r.journal?.findLast(e=>e.kind==='failure')?.data?.cause
+ $('outcome').textContent=artifact+' · '+(r.proof?'Selected checks passed · Outcome awaiting review':failure?'Stopped · '+failure:'Outcome unverified')
+ $('criteriaResults').replaceChildren(...(r.contract?.criteria||[]).map(c=>node('li',c.text)))
  $('checkList').replaceChildren(...evidence.map(e=>{
   const line=node('div'),name=e.stage==='Edit'?'Edit '+e.attempt:e.stage
   line.dataset.state=e.status

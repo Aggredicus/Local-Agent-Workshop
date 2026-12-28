@@ -57,7 +57,7 @@
 </section>
 <section class="panel" id="runReport" hidden>
 <div class="line"><h2>Run report</h2><button id="replan">Replan project</button></div>
-<p id="runSummary"></p><div id="checkList"></div>
+<p id="outcome" role="status"></p><ol id="criteriaResults"></ol><p id="runSummary"></p><div id="checkList"></div>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
 <button id="reportFile">Export report</button>
 <div id="learn" hidden><hr><h2>Review a lesson</h2>
@@ -118,7 +118,8 @@
 <label class="tick"><input type="checkbox" id="allTargets">Require a change to every selected file</label>
 <hr><h3>Verification and schedule</h3>
 <div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
-<label>Required text in at least one target · optional<input type="text" id="expected" maxlength="200"></label>
+<label>What must work? One outcome per line, up to eight<textarea id="criteria" maxlength="1200" placeholder="For example, saving and reopening preserves the selected cell."></textarea></label>
+<label>Required source text · optional<input type="text" id="expected" maxlength="200"></label>
 <label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
 
 <label class="tick"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>

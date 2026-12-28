@@ -18,11 +18,13 @@ try{
  console.log('Scope',s.paths.join(', '),'· model',row.model,'· attempts',s.attempts,'· earliest start',new Date(row.due).toLocaleString())
  console.log('Task',clean(row.prompt),'\nRegression',selector,clean(s.expected))
  console.log('This authorizes local edits, generated tests, public push, PR, automatic merge into law-next and main, and a desktop restart after verified delivery. Keep LAW and Docker running.')
+ const outcomes=(s.contract?.criteria||[]).map(c=>c.text).filter(t=>!row.prompt.includes(t))
+ if(outcomes.length)console.log('Additional criteria',clean(outcomes))
  let approval
  if(process.argv[4]==='--dialog')approval='--dialog'
  else if(process.argv[4]||!process.stdin.isTTY)throw Error('Use the interactive launcher for approval.')
  if(approval==='--dialog'){
-  const message=['One public LAW release · #'+id,'Base '+p.base,'UI files: '+s.paths.join(', '),'Model: '+row.model,'Attempts: '+s.attempts+' · Start: '+new Date(row.due).toLocaleString(),'Regression: #'+selector+' contains '+clean(s.expected),clean(row.prompt),'Authorize local edits, public PR, automatic merge into law-next and main after checks, and verified desktop restart?'].join('\n\n')
+  const message=['One public LAW release · #'+id,'Base '+p.base,'UI files: '+s.paths.join(', '),'Model: '+row.model,'Attempts: '+s.attempts+' · Start: '+new Date(row.due).toLocaleString(),'Regression: #'+selector+' contains '+clean(s.expected),clean(row.prompt),...(outcomes.length?[clean(outcomes)]:[]),'Authorize local edits, public PR, automatic merge into law-next and main after checks, and verified desktop restart?'].join('\n\n')
   if(message.length>1800)throw Error('Long prompt. Use LAW Overnight.cmd to review the full task.')
   await confirmWindows(message)
   approval='RELEASE-'+id
