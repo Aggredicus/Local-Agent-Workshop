@@ -1,13 +1,13 @@
 # Continue LAW development
 
-Next task — Qualify the desktop preview with exact revision CI, audit performance and recovery, and document outstanding release gates.
+Next task — Run the integrated offline repair regression and complete the Windows preview release audit.
 
 Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
 
-Completed — feat: supervise one task through an opt-in private HTTPS monitor
+Completed — perf: reuse unchanged context scores and avoid duplicate Git reads
 
-Paths — phone.mjs, phone.html, phone.css, phone.js, test-phone.mjs, server.mjs, launch.mjs, project.mjs, package-windows.ps1, package.json, test-ui.mjs, README.md.
+Paths — project.mjs, continuity.mjs, test-continuity.mjs, test-project.mjs, package.json, benchmark.mjs, README.md.
 
-Verification — npm test covered transient pairing, redaction, duplicate cancellation, expiration, revocation and a disallowed origin. No network listener was started outside the disposable worker tests. Live TLS and Android remain unverified.
+Verification — npm test checks fresh and cached excerpts after edits and query changes, retained local commits after rescan. npm run benchmark compares 11 synthetic pairs with equal output. Measures preparation only, not inference.
 
 Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.

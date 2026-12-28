@@ -23,6 +23,11 @@ assert.equal(files['a.mjs'],'export const a = 1\n')
 assert.match(context(project,paths,'calculate sum'),/test.mjs/)
 assert.throws(()=>revise({'a.mjs':'near x\n x again'},paths,[{...one,before:'x'}]),/Current source near matches: near x/)
 assert.match(context({files:{'a.mjs':"import {f} from './lib'\n",'lib.ts':'const f=3'}},['a.mjs'],'Use it'),/Related read-only excerpts\s+lib.ts\s+const f=3/)
+const memo=new Map()
+for(const [task,body] of [['sum',files['a.mjs']],['sum','export const change = 42'],['change','export const change = 42']]){
+ const current={...project,files:{...files,'a.mjs':body}}
+ assert.equal(context(current,paths,task,memo),context(current,paths,task))
+}
 const live=process.argv.includes('--docker')
 const test=live?testProject:async f=>({passed:f['a.mjs']===files['a.mjs']||f['b.mjs'].includes('b = 1'),log:'assertion: sum must be 3'})
 let snapshot,attempt=0,log=[]

@@ -21,17 +21,23 @@ async function ref(dir,name){
  return (await git(dir,['for-each-ref','--format=%(objectname)',name])).toString().trim()
 }
 async function status(dir){
- const base=await ref(dir,lane),remoteBase=await ref(dir,upstream)
+ const refs=(await git(dir,['for-each-ref','--format=%(refname) %(objectname)',lane,upstream])).toString().trim().split('\n')
+ const names=new Map(refs.map(line=>line.split(' ')))
+ const base=names.get(lane),remoteBase=names.get(upstream)
  if(!base||!remoteBase)throw Error('Connect this branch once while online.')
- const [ahead,behind]=(await git(dir,['rev-list','--left-right','--count',base+'...'+remoteBase])).toString().trim().split(/\s+/).map(Number)
- const history=(await git(dir,['log','-8','--format=%h %s',remoteBase+'..'+base])).toString().slice(0,1600)
+ const [ahead,behind]=base===remoteBase?[0,0]:(await git(dir,['rev-list','--left-right','--count',base+'...'+remoteBase])).toString().trim().split(/\s+/).map(Number)
+ const history=!ahead?'':(await git(dir,['log','-8','--format=%h %s',remoteBase+'..'+base])).toString().slice(0,1600)
  return {base,remoteBase,ahead,behind,history,review:'law/review-'+base.slice(0,16)}
 }
 export async function integrate(dir,sha){
  if(!/^[a-f0-9]{40}$/.test(sha))throw Error('Invalid remote revision.')
  const head=await ref(dir,lane)
  await git(dir,['update-ref',upstream,sha])
- if(!head||!(await status(dir)).ahead)await git(dir,['update-ref',lane,sha,head||zero])
+ if(head){
+  const info=await status(dir)
+  if(info.ahead||head===sha)return info
+ }
+ await git(dir,['update-ref',lane,sha,head||zero])
  return status(dir)
 }
 async function fetchHead(dir,p,signal){
@@ -54,27 +60,28 @@ export async function importLocal(root,folder,signal){
  const key=createHash('sha256').update(cwd+'\n'+sourceRef).digest('hex').slice(0,24)
  const p={repo:'local.invalid/'+key,branch:'snapshot'}
  const dir=directory(root,p)
- await locked(dir,async()=>{
+ return locked(dir,async()=>{
   mkdirSync(dir,{recursive:true})
   if(!existsSync(join(dir,'HEAD')))await git(dir,['init','--bare','--template=','--initial-branch=law-local'])
   await git(dir,['fetch','--no-tags','--no-recurse-submodules','--no-auto-maintenance','--no-write-fetch-head','--',cwd,base],undefined,signal,env)
   if((await source(['rev-parse','HEAD'])).trim()!==base)throw Error('Source revision moved. Reopen the folder.')
-  await readRevision(dir,{...p,base},signal)
-  await integrate(dir,base)
+  const imported=await readRevision(dir,{...p,base},signal)
+  const info=await integrate(dir,base)
+  const project=info.base===base?imported:await readRevision(dir,{...p,base:info.base},signal)
+  return {...project,offline:true,managed:true,info,local:{name:basename(cwd),sourceRef,base,...inventory}}
  })
- const project=await openGit(root,p,false,signal)
- return {...project,local:{name:basename(cwd),sourceRef,base,...inventory}}
 }
 export async function openGit(root,{repo,branch},online=false,signal){
  const p={repo,branch},dir=directory(root,p)
  if(online&&isLocal(p))throw Error('Local imports never synchronize with GitHub.')
  return locked(dir,async()=>{
+  let info
   if(online){
    mkdirSync(dir,{recursive:true})
    if(!existsSync(join(dir,'HEAD')))await git(dir,['init','--bare','--template=','--initial-branch=law-local'])
-   await integrate(dir,await fetchHead(dir,p,signal))
+   info=await integrate(dir,await fetchHead(dir,p,signal))
   }else if(!existsSync(join(dir,'HEAD')))throw Error('Connect this branch once while online.')
-  const info=await status(dir)
+  info??=await status(dir)
   return {...await readRevision(dir,{...p,base:info.base},signal),offline:true,managed:true,info}
  })
 }
