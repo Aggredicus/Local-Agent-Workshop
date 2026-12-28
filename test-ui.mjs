@@ -102,7 +102,7 @@ try{
  await p.selectOption('#prefModel','gemma4:12b')
  await p.click('#savePref')
  await p.waitForFunction(()=>document.querySelector('#prefSummary').textContent.includes('gemma4:12b'))
- await p.click('a[href="#repository"]');await shot('repository')
+ await p.click('a[href="#repository"]');await p.waitForSelector('#scan');await shot('repository')
  for(const rule of JSON.parse(readFileSync('regressions.json','utf8')))assert.ok(checked.has(rule.id),'Element was never visible during regression test: '+rule.id)
  const db=new DatabaseSync(join(root,'ForgeDesk/jobs.sqlite'))
  const source={repo:'Aggredicus/Local-Agent-Workshop',branch:'law-next',base:'a'.repeat(40),total:3,files:{'helper.js':'const b=true','LAW-HANDOFF.md':'Resume cached work','example.js':'const flag=true'}}

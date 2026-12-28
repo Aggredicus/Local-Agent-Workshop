@@ -1,5 +1,5 @@
 import {scopeReview,scopeWarning} from './scope.mjs'
-import {propose} from './project.mjs'
+import {git,readRevision,propose} from './project.mjs'
 import assert from 'node:assert/strict'
 import {runProject,checkPlan,revise,sourcePath,editable,context,testProject} from './project.mjs'
 const files={'a.mjs':'export const a = 1\n','b.mjs':'export const b = 2\n','test.mjs':"import {a} from './a.mjs';import {b} from './b.mjs';import assert from 'node:assert/strict';assert.equal(a+b,3)\n"}
@@ -60,5 +60,12 @@ if(live){
  const res=await testProject({'test.py':'import unittest\nclass Check(unittest.TestCase):\n def test_number(self): self.assertEqual(2+2,4)\n'},'python3 -m unittest discover',run.signal)
  assert.equal(res.passed,true)
  await assert.rejects(testProject({'empty.py':'pass'},'python3 -m unittest discover',run.signal),/No tests discovered/)
+ // Verify the exact filtered snapshot LAW will test when working on itself.
+ const signal=AbortSignal.timeout(150000)
+ const base=(await git(process.cwd(),['rev-parse','HEAD'],undefined,signal)).toString().trim()
+ const project=await readRevision(process.cwd(),{repo:'Aggredicus/Local-Agent-Workshop',branch:'law-next',base},signal)
+ const offline=await testProject(project.files,'npm test',signal)
+ assert.ok(offline.passed,offline.log)
+ console.log('Filtered LAW snapshot passed npm test offline · '+Object.keys(project.files).length+' files at '+base)
 }
 console.log('Project scope, retry, checkpoint, budget and cancellation passed'+(live?' with offline Docker':''))
