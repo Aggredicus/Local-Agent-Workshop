@@ -1,12 +1,9 @@
 # Continue LAW development
 
-Next task — In the Repository panel, add a visible summary of indexed, editable and read-only file counts after opening either a live or offline scan. Keep the commit and stale-source warning visible. Use app.js and index.html only. Preserve the existing path filter and selection behavior.
+Next task — Show the scheduled start time and predecessor status on each queued project card. Use app.js and workshop.css. Use existing queue data without new requests. Keep controls keyboard accessible and avoid horizontal overflow.
 
-Acceptance — The total equals editable plus read-only. Filtering does not change the totals. Show the summary for both sources and clear it on repository or branch change. No new network calls. Run npm test in the project workspace. The reviewer should also run npm run check in the complete checkout and check a narrow Chrome window.
+Acceptance — Distinguish a future start, a waiting predecessor and a runnable task. Preserve existing status, links and start controls. Verify at 390px and desktop widths. Run npm test in the offline project and npm run check in a full checkout.
 
-Current work — LAW now stores full managed Git history for a public branch and checkpoints verified edits on law-local. Use Repository → Open local Git. Use the board to plan and chain tasks. Refresh GitHub explicitly and review each change before publishing a topic branch.
+Completed — LAW generated the source count summary from its offline handoff. The local Git commit 5b3063f passed npm test, was independently checked in Chrome and published to a review branch through LAW with Git Credential Manager. The release follow-up puts rendering after the source guard and covers filtering and invalidation.
 
-Checks — npm run check, npm run test:docker and a real offline npm test passed locally. Chrome pilot with scripted responses committed two linked tasks locally. Check Actions on the selected SHA for release evidence. Credentialed push requires separate verification.
-
-Limits — Public Aggredicus repositories only. No arbitrary shell, automatic installs or automatic merges. GitHub remains authoritative for online releases. Resolve divergence through a reviewed merge commit that includes the local branch. Keep the history intact.
-Live verification — Qwen3 Coder passed a two-file edit and reopened the local commit. Release verification also waits for the specific follow-up link after navigation to avoid reading stale child links.
+Continuity — Open local Git for offline work. Refresh GitHub before publishing and inspect all outgoing changes. Review publication requires Git Credential Manager on this device. Merge via a regular merge commit to preserve ancestry and refresh again. Private projects, arbitrary shell commands, dependency installation and automatic conflict resolution are outside this workflow.
