@@ -1,3 +1,4 @@
+import {permitted} from './operator.mjs'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync,writeFileSync,rmSync,mkdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -5,7 +6,7 @@ import {join,dirname} from 'node:path'
 
 const validPath=p=>typeof p==='string'&&p.length<200&&/^(?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:[cm]?[jt]sx?|py|md|html|css|rs|go|java|json|txt|vue|svelte)$/i.test(p)&&!/(?:^|\/)(?:node_modules|vendor|dist|build|con|nul|prn|aux|com\d|lpt\d)(?:\.|\/)|secret|credentials|\.lock\.|\.min\./i.test(p)&&!p.includes('../')
 export function validate(q){
- if(!q||typeof q.repo!=='string'||!/^Aggredicus\/[a-z0-9_][a-z0-9_.-]{0,99}$/i.test(q.repo)||typeof q.branch!=='string'||!/^[a-zA-Z0-9_][\w./-]{0,100}$/.test(q.branch)||q.branch.includes('..')||!validPath(q.path))throw Error('Use an Aggredicus public repository, branch and one regular source file.')
+ if(!q||!permitted(q.repo)||typeof q.branch!=='string'||!/^[a-zA-Z0-9_][\w./-]{0,100}$/.test(q.branch)||q.branch.includes('..')||!validPath(q.path))throw Error('Use an approved public repository, branch and one regular source file.')
  if(q.base&&!/^[a-f0-9]{40}$/.test(q.base))throw Error('Expected a full base commit SHA.')
 }
 async function get(url){

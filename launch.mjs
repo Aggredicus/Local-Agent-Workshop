@@ -1,3 +1,4 @@
+import {childEnv} from './operator.mjs'
 import {existsSync,readFileSync,openSync,closeSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
@@ -19,12 +20,12 @@ async function launch(){
  if(major<22||major===22&&minor<13)throw Error('Install Node.js 22.13 or newer.')
  const chrome=['ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'].map(n=>process.env[n]).filter(Boolean).map(base=>join(base,'Google','Chrome','Application','chrome.exe')).find(path=>existsSync(path))
  if(!chrome)throw Error('Google Chrome is required. No fallback browser will be used.')
- for(const file of ['arm.mjs','LAW Overnight.cmd','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','server.mjs','workshop.css','index.html','app.js','icons.js','studio.html','studio.js','repository.mjs','router.mjs','mark.svg']){
+ for(const file of ['arm.mjs','LAW Overnight.cmd','operator.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','server.mjs','workshop.css','index.html','app.js','icons.js','studio.html','studio.js','repository.mjs','router.mjs','mark.svg']){
   if(!existsSync(join(dir,file)))throw Error('Missing '+file+'. Extract the full release or run the source build.')
  }
  if(!await probe()){
   const fd=openSync(join(process.env.LOCALAPPDATA,'LAW-startup.log'),'a')
-  const child=spawn(process.execPath,['server.mjs'],{cwd:dir,detached:true,stdio:['ignore','ignore',fd],windowsHide:true})
+  const child=spawn(process.execPath,['server.mjs'],{env:childEnv(),cwd:dir,detached:true,stdio:['ignore','ignore',fd],windowsHide:true})
   closeSync(fd);child.unref()
   let ready=false
   for(let i=0;i<30;i++){await wait(250);if(await probe()){ready=true;break}}
@@ -32,7 +33,7 @@ async function launch(){
  }
  console.log('Local Agent Workshop '+version+' ready on '+url)
  if(!process.argv.includes('--check')){
-  const window=spawn(chrome,['--app='+url],{detached:true,stdio:'ignore'})
+  const window=spawn(chrome,['--app='+url],{env:childEnv(),detached:true,stdio:'ignore'})
   window.on('error',()=>{console.error('Failed to start Chrome.');process.exitCode=1})
   window.unref()
  }

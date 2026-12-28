@@ -1,5 +1,5 @@
 # Continue LAW development
 
-Implemented the queue display and scope review in app.js, scope.mjs, index.html and workshop.css. Server polling now skips unchanged board and job payloads. Browser checks passed with a simulated Ollama server, including scheduled, ready and dependency states at 1366, 390 and 320 px and keyboard navigation. Run npm run check again after release hardening.
+The release branch now binds overnight approvals to task inputs, checks PR identity before integration, limits child environments, confirms manual publication in Windows and verifies staged files again at replacement. Public project enrollment requires explicit consent outside Aggredicus. Review operator.mjs, delivery.mjs, update.mjs, arm.mjs and server.mjs. Existing tasks and offline data remain separate from package files.
 
-Next task — Inspect authorization, recovery, release artifacts and operator-only actions before integration. Require passing Windows and Linux CI on the candidate. Keep local Git and saved state intact. No delivery authorization is implied.
+Next task — Verify the extracted Windows bundle, simulated delivery and recovery, and the pinned Docker runner in CI. Run npm run check. Inspect any scope or approval failure before retrying. Live publication and unattended installation remain unverified.
