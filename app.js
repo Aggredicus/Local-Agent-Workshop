@@ -834,15 +834,18 @@ function renderBoard(){
     }
     card.append(start)
     if(r.eligible){
+     const ceiling=node('select')
+     ceiling.setAttribute('aria-label','Last delivery step for #'+r.id)
+     for(const [label,value] of [['Push branch only','push'],['Open and check PR','review'],['Merge to law-next','merge'],['Release on main','release'],['Install release','install']])ceiling.append(new Option(label,value))
      const arm=node('button','Authorize overnight')
      arm.id='arm-'+r.id
      arm.onclick=async()=>{
       const selector=prompt('Existing visible element ID for the regression, without #. Review the Windows confirmation to authorize this task.')
       if(!selector)return
       arm.disabled=true
-      try{await api('authorize-delivery',{id:r.id,selector});await refresh();go('task-'+r.id)}catch(e){notify(e.message)}finally{arm.disabled=false}
+      try{await api('authorize-delivery',{id:r.id,selector,ceiling:ceiling.value});await refresh();go('task-'+r.id)}catch(e){notify(e.message)}finally{arm.disabled=false}
      }
-     card.append(arm)
+     card.append(ceiling,arm)
     }
    }
    section.append(card)

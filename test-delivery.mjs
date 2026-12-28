@@ -32,12 +32,12 @@ let polls=0
 const run={...success,event:'pull_request',head_sha:id(4),head_repository:{full_name:repo},id:42}
 const monitored=await checks(async path=>path.includes('/jobs?')?{jobs}:{workflow_runs:[++polls===1?{...run,head_sha:id(3)}:run]},id(4),'pull_request',false,signal,()=>{},async()=>{})
 assert.ok(monitored.passed&&polls===2)
-async function cycle({moved=false,limit=2,blocked=false,releaseFail=false,intervene=false,required=false,lost=''}={}){
+async function cycle({ceiling='install',moved=false,limit=2,blocked=false,releaseFail=false,intervene=false,required=false,lost=''}={}){
  let head,attempt=0,merged=false,main=id(2),promoted=false,durable
  let pushes=0,opened=0,merges=0,promotions=0
  const branch='law/overnight-56-'+id(1).slice(0,10)
  const job={id:56,prompt:'Update button',model:'demo',due:1}
- const night={selector:'demo',requestedModel:'demo',approval:approvalFor(job,p,{...spec,attempts:limit},'demo')}
+ const night={ceiling,selector:'demo',requestedModel:'demo',approval:approvalFor(job,p,{...spec,attempts:limit},'demo',job.model,ceiling)}
  const api=async(path,body,method)=>{
   if(path.startsWith('/git/ref/heads/')){
    const value=path.endsWith('law-next')?(merged?id(6):moved&&head?id(9):id(1)):path.endsWith('main')?main:head
@@ -68,10 +68,16 @@ async function cycle({moved=false,limit=2,blocked=false,releaseFail=false,interv
  })
  if(lost)await assert.rejects(resume(night),/Reply lost/)
  const result=await resume(lost?structuredClone(durable):night)
- assert.ok(promoted&&merged&&durable.digest&&result==='diff')
+ assert.equal(result,'diff')
+ if(ceiling==='push')return assert.deepEqual([pushes,opened,merges,promotions],[1,0,0,0])
+ if(ceiling==='review')return assert.deepEqual([pushes,opened,merges,promotions],[2,1,0,0])
+ if(ceiling==='merge')return assert.deepEqual([pushes,opened,merges,promotions],[2,1,1,0])
+ assert.ok(promoted&&merged&&durable.digest)
+ if(ceiling==='release')assert.match(durable.phase,/unchanged/)
  assert.deepEqual([pushes,opened,merges,promotions],[2,1,1,1])
 }
 await cycle()
+for(const ceiling of ['push','review','merge','release'])await cycle({ceiling})
 await cycle({lost:'merge'})
 await cycle({lost:'promote'})
 await assert.rejects(cycle({intervene:true}),/reviewer/)
@@ -80,7 +86,8 @@ assert.throws(()=>validate(p,{...spec,lessons:[{text:'other'}]},'demo'))
 assert.throws(()=>validate(p,{...spec,attempts:5},'demo'))
 assert.throws(()=>validate({...p,files:{...p.files,'regressions.json':JSON.stringify(rules)}},spec,'demo'))
 const wrongJob={id:1,model:'fixture',due:10,prompt:'Another change'}
-await assert.rejects(deliver({root:tmpdir(),job:wrongJob,spec,night:{selector:'demo',requestedModel:'fixture',approval:approvalFor({...wrongJob,due:0},p,spec,'demo')},signal,api:()=>assert.fail('Stale authorization used')}),/authorization/)
+await assert.rejects(deliver({root:tmpdir(),job:wrongJob,spec,night:{selector:'demo',ceiling:'review',requestedModel:'fixture',approval:approvalFor({...wrongJob,due:0},p,spec,'demo','fixture','review')},signal,api:()=>assert.fail('Stale authorization used')}),/authorization/)
+await assert.rejects(deliver({root:tmpdir(),job:wrongJob,spec,night:{selector:'demo',ceiling:'install',requestedModel:'fixture',approval:approvalFor(wrongJob,p,spec,'demo','fixture','push')},signal,api:()=>assert.fail('Raised ceiling used')}),/authorization/)
 let seen=0
 const match={branch:'topic',pr:7,base:p.base}
 const linked={...run,head_branch:match.branch,pull_requests:[{number:7,base:{sha:p.base,ref:'law-next'},head:{sha:run.head_sha}}]}

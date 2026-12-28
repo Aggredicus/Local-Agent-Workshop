@@ -1,6 +1,6 @@
 import {hasSecret,redact,chooseFolder,validRepo,permitted,trustPublic,childEnv,confirmWindows} from './operator.mjs'
 import {contractFor,scopeReview,scopeWarning} from './scope.mjs'
-import {deliver,validate} from './delivery.mjs'
+import {deliver,validate,ceilings} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
 import {importLocal,isLocal,openGit,commitVerified,publish} from './continuity.mjs'
 import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
@@ -177,6 +177,12 @@ async function repositoryJob(job,signal){
   }
   const patch=await deliver({root,job,spec,night,save:saveSummary,report,checkpoint,signal,ollama})
   signal.throwIfAborted()
+  if(night.ceiling!=='install'){
+   summary.commit=night.commit
+   saveSummary()
+   report(night.phase)
+   return patch
+  }
   const stage=await stageRelease(night,spec.project,signal)
   signal.throwIfAborted()
   if(authorizing||scanning||pull?.running||downloads()?.running)throw Error('Release ready. Desktop busy. Install the verified release after other work finishes.')
@@ -253,10 +259,11 @@ async function projects(req,send,q){
    if(process.platform!=='win32'||!Number.isSafeInteger(q.id)||authorizing)throw Error('Windows confirmation unavailable or already open.')
    const item=sql("SELECT summary,source FROM projects JOIN jobs USING(id) WHERE id=? AND status='Planned'").get(q.id)
    if(!item)throw Error('Only backlog items may be authorized.')
+   if(!Object.hasOwn(ceilings,q.ceiling))throw Error('Select where delivery must stop.')
    validate(JSON.parse(item.source),JSON.parse(item.summary),q.selector)
    authorizing=true
    try{
-    const proc=spawn(process.execPath,[fileURLToPath(new URL('arm.mjs',import.meta.url)),String(q.id),q.selector,'--dialog'],{env:childEnv(),windowsHide:true,stdio:'ignore'})
+    const proc=spawn(process.execPath,[fileURLToPath(new URL('arm.mjs',import.meta.url)),String(q.id),q.selector,'--dialog',q.ceiling],{env:childEnv(),windowsHide:true,stdio:'ignore'})
     await new Promise((resolve,reject)=>{proc.once('error',reject);proc.once('exit',code=>code===0?resolve():reject(Error('No approval recorded. For a long task use LAW Overnight.cmd.')))})
     wake()
     return send({ok:true})
@@ -491,8 +498,8 @@ const server=http.createServer(async(req,res)=>{
     const run=sql("SELECT summary,log,deadline,awake,json_extract(progress,'$.used') used,json_extract(progress,'$.baseline') baseline,json_extract(progress,'$.evidence') evidence,json_extract(progress,'$.proof') proof FROM projects WHERE id=?").get(row.id)
     const summary=JSON.parse(run.summary)
     if(summary.delivery){
-     const {phase,pr,commit,integrated,main}=summary.delivery
-     summary.delivery={phase,pr,commit,integrated,main}
+     const {phase,pr,commit,integrated,main,ceiling}=summary.delivery
+     summary.delivery={phase,pr,commit,integrated,main,ceiling}
     }
     const proof=JSON.parse(run.proof||'null')
     const valid=!!(row.status==='Done'&&proof&&proof.base===summary.base&&proof.profile===summary.profile&&proof.plan===digest(JSON.stringify(summary.contract??null))&&proof.patch===digest(row.result))
