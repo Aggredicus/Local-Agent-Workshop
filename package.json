@@ -11,7 +11,7 @@
     "benchmark": "node benchmark.mjs",
     "test:docker": "node test-project.mjs --docker && node test-evidence.mjs --docker",
     "start": "node server.mjs",
-    "test:ui": "npm run build && node test-behavior.mjs && node test-ui.mjs",
+    "test:ui": "npm run build && node test-behavior.mjs && node test-journey.mjs && node test-ui.mjs",
     "check": "npm test && npm run test:ui"
   },
   "dependencies": {

@@ -1,13 +1,13 @@
 # Continue LAW development
 
-Next task — Run the integrated offline repair regression and complete the Windows preview release audit.
+Next task — Inspect integrated CI, polish setup and morning review, and finalize RC3 release qualification.
 
 Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
 
-Completed — perf: reuse unchanged context scores and avoid duplicate Git reads
+Completed — test: replay a two-file save and reopen repair after two interruptions
 
-Paths — project.mjs, continuity.mjs, test-continuity.mjs, test-project.mjs, package.json, benchmark.mjs, README.md.
+Paths — .github/workflows/delivery.yml, test-journey.mjs, package.json.
 
-Verification — npm test checks fresh and cached excerpts after edits and query changes, retained local commits after rescan. npm run benchmark compares 11 synthetic pairs with equal output. Measures preparation only, not inference.
+Verification — npm test and node --check test-journey.mjs passed. Windows Chrome and Linux isolated browser execution pending. This uses a disposable hex fixture and fixed edits, not a live model or the operator checkout.
 
 Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.

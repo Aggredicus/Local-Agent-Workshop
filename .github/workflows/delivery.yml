@@ -49,6 +49,7 @@ jobs:
           npm run test:docker
           docker build -f Browser.Dockerfile -t law-action:1 .
           node test-behavior.mjs --docker
+          node test-journey.mjs --docker
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [windows, container]
