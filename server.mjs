@@ -1,3 +1,4 @@
+import {scopeReview,scopeWarning} from './scope.mjs'
 import {deliver,validate} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
 import {openGit,commitVerified,publish} from './continuity.mjs'
@@ -36,6 +37,14 @@ const catalog=[
  ['codegemma:7b',5,'Alternate code model'],
  ['gpt-oss:120b',65,'Large reasoning model · benchmark overnight']
 ]
+let inventoryFetch,inventoryUntil=0
+function cachedInventory(){
+ if(!inventoryFetch||Date.now()>=inventoryUntil){
+  inventoryUntil=Date.now()+5000
+  inventoryFetch=installed()
+ }
+ return inventoryFetch
+}
 async function installed(){
  const r=await fetch(ollama+'tags',{signal:AbortSignal.timeout(3000)})
  return (await r.json()).models.filter(m=>!m.remote_model&&!m.remote_host&&!/cloud/i.test(m.name)&&m.size>100000000&&!/embed/i.test(m.name))
@@ -71,7 +80,7 @@ async function download(model){
  }
  }
  if(task.status!=='success')throw Error('Download interrupted. Retry to resume.')
- }catch(e){task.status=e.message}finally{task.running=false}
+ }catch(e){task.status=e.message}finally{task.running=false;inventoryUntil=0}
 }
 
 const modes={'Ask':'Answer the software development question.','Review':'Review the supplied code. Rank findings by impact, explain fixes and suggest regression tests.','Plan':'Produce a practical implementation plan with acceptance criteria and tests.','Patch':'Draft a unified diff for the supplied code. State assumptions and how to test.'}
@@ -227,6 +236,9 @@ async function projects(req,send,q){
   if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
   const lessons=q.lessons===true?lessonsFor(p.repo).filter(l=>l.profile===profile).slice(0,3):[]
   if(typeof q.expected!=='string'||q.expected.length>200)throw Error('Expected text is too long.')
+  const review=scopeReview(prompt,describe(p).files.filter(f=>f.editable).map(f=>f.path),paths)
+  const warning=scopeWarning(review,q.all===true)
+  if(warning&&q.reviewedScope!==warning)throw Error('Review file selection. '+warning)
   const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected}
   const after=q.after||null
   if(after){
@@ -351,11 +363,11 @@ const server=http.createServer(async(req,res)=>{
    const css=req.url==='/workshop.css'
    return send(readFileSync(new URL(css?'workshop.css':'mark.svg',import.meta.url)),200,css?'text/css':'image/svg+xml')
   }
-  if(req.method==='GET'&&['/','/icons.js','/app.js','/studio.html','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)),200,req.url==='/'||req.url==='/studio.html'?'text/html':'text/javascript')
+  if(req.method==='GET'&&['/','/scope.mjs','/icons.js','/app.js','/studio.html','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)),200,req.url==='/'||req.url==='/studio.html'?'text/html':'text/javascript')
   if(req.headers['x-forge']!=='1')return send({},403)
   if(req.method==='GET'&&req.url==='/state'){
    let inventory=[],ollamaOnline=false
-   try{inventory=await installed();ollamaOnline=true}catch{}
+   try{inventory=await cachedInventory();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
    const board=sql("SELECT id,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
    return send({board,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
@@ -367,8 +379,13 @@ const server=http.createServer(async(req,res)=>{
     row.children=sql('SELECT id FROM replies WHERE parent=? ORDER BY id DESC').all(row.id).map(r=>r.id)
    }
    if(row.kind==='Project'){
-    const run=sql('SELECT summary,log,deadline,awake FROM projects WHERE id=?').get(row.id)
-    row.project={...JSON.parse(run.summary),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
+    const run=sql("SELECT summary,log,deadline,awake,json_extract(progress,'$.used') used,json_extract(progress,'$.baseline') baseline,json_extract(progress,'$.evidence') evidence FROM projects WHERE id=?").get(row.id)
+    const summary=JSON.parse(run.summary)
+    if(summary.delivery){
+     const {phase,pr,commit,integrated,main}=summary.delivery
+     summary.delivery={phase,pr,commit,integrated,main}
+    }
+    row.project={...summary,used:run.used,baseline:run.baseline,evidence:JSON.parse(run.evidence||'[]'),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
    }
    if(row.kind==='Continue'){
     const {text,...meta}=JSON.parse(sql('SELECT data FROM snapshots WHERE id=?').get(row.id).data)
