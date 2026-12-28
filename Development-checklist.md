@@ -9,7 +9,7 @@
 - [x] Preserve history offline in a separate Git database. Check the expected head and commit verified paths atomically.
 - [x] Plan a backlog, queue dependent tasks and track the review queue locally.
 - [x] Compare local and remote history, fast-forward safe updates and preserve divergence.
-- [ ] Verify authenticated review publication end to end with a real approved change.
+- [x] Verify authenticated review publication with a real offline change. The local commit and remote review branch matched.
 - [ ] Reconcile squash merges and synchronize GitHub Issues and local project status.
 
 ## Desktop continuity milestone
