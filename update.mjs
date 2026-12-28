@@ -3,7 +3,7 @@ import {createHash,randomUUID} from 'node:crypto'
 import {execFileSync,spawn} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {existsSync,lstatSync,renameSync,rmSync,mkdirSync,mkdtempSync,readFileSync,writeFileSync} from 'node:fs'
-import {join,dirname} from 'node:path'
+import {join,dirname,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 import {directory} from './continuity.mjs'
@@ -97,6 +97,48 @@ export async function replaceFiles(dest,stage,health,inventory){
   throw e
  }
 }
+// Recover only the fixed UI file set. Unknown bytes belong to the operator.
+export function restoreInterrupted(dest,stage,inventory){
+ const restore=[]
+ for(const file of changed){
+  const item=inventory?.[file],actual=hash(regular(dest,file))
+  if(actual===item?.prior)continue
+  if(actual!==item?.next)throw Error('Preserved conflicting local edits to '+file+'. Inspect '+stage)
+  const prior=regular(join(stage,'prior'),file)
+  if(hash(prior)!==item.prior)throw Error('Damaged update backup. Inspect '+stage)
+  restore.push({file,prior,next:actual})
+ }
+ for(const {file,prior,next} of restore){
+  if(hash(regular(dest,file))!==next)throw Error('Preserved concurrent change to '+file)
+  replace(dest,file,prior)
+ }
+ if(changed.some(f=>hash(regular(dest,f))!==inventory[f].prior))throw Error('Recovery requires manual review.')
+ return restore.length
+}
+export function recoverPending(dest,dataRoot=root){
+ const path=join(dataRoot,'jobs.sqlite')
+ if(!existsSync(path))return
+ const db=new DatabaseSync(path)
+ try{
+  db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE')
+  if(!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='projects'").get())return
+  const item=db.prepare("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing'").get()
+  if(!item)return
+  const night=JSON.parse(item.summary).delivery
+  if(!night?.dest||resolve(night.dest)!==resolve(dest)||dirname(night.stage)!==join(dataRoot,'updates'))throw Error('Interrupted installation belongs to another folder. Review the original application and updates backup.')
+  if(!Number.isSafeInteger(night.installStarted)||Date.now()-night.installStarted<300000)throw Error('Installation in progress. Wait five minutes before offline recovery.')
+  if(Number.isSafeInteger(night.installerPid)){
+   try{process.kill(night.installerPid,0);throw Error('Installer still active.')}catch(e){if(e.code!=='ESRCH')throw e}
+  }
+  for(const dir of [dest,join(dataRoot,'updates'),night.stage,join(night.stage,'prior')]){
+   if(existsSync(dir)&&!lstatSync(dir).isDirectory())throw Error('Unsafe recovery directory.')
+  }
+  const count=restoreInterrupted(dest,night.stage,night.inventory)
+  db.prepare("UPDATE jobs SET status='Failed',result=? WHERE id=? AND status='Installing'").run('Interrupted desktop update. Verified the prior installation and restored '+count+' files. Review delivery history before retrying.',item.id)
+  db.exec('COMMIT')
+  return count
+ }finally{db.close()}
+}
 async function install(id,stage,oldPid){
  const db=new DatabaseSync(join(root,'jobs.sqlite'))
  db.exec('PRAGMA busy_timeout=5000')
@@ -118,6 +160,8 @@ async function install(id,stage,oldPid){
   }
   if(!stopped)throw Error('Worker still active.')
   verify()
+  summary.delivery.installerPid=process.pid
+  db.prepare('UPDATE projects SET summary=? WHERE id=?').run(JSON.stringify(summary),id)
   await replaceFiles(here,stage,async()=>{
    worker=start()
    await new Promise((resolve,reject)=>{worker.once('spawn',resolve);worker.once('error',reject)})

@@ -4,13 +4,15 @@ import {readFileSync,writeFileSync,mkdirSync,mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {approvalFor,deliver,validate,repo,checkRules,regression,passing,checks,nextVersion} from './delivery.mjs'
-import {replaceFiles} from './update.mjs'
+import {DatabaseSync} from 'node:sqlite'
+import {recoverPending,restoreInterrupted,replaceFiles} from './update.mjs'
 const files=Object.fromEntries(['app.js','workshop.css','index.html','regressions.json'].map(f=>[f,readFileSync(f,'utf8')]))
 checkRules(files,JSON.parse(files['regressions.json']))
 const id=n=>String(n).repeat(40)
 const p={repo,branch:'law-next',managed:true,base:id(1),info:{remoteBase:id(1)},files:{'index.html':'<button id="demo">Before</button>','regressions.json':'[]'}}
 const spec={project:p,paths:['index.html'],expected:'After',profile:'npm test',attempts:2}
 const rule=validate(p,spec,'demo')
+assert.throws(()=>validate(p,{...spec,experiment:2},'demo'),/experimental/)
 assert.throws(()=>validate(p,{...spec,paths:['server.mjs']},'demo'))
 assert.throws(()=>validate(p,{...spec,expected:'Before'},'demo'))
 assert.throws(()=>validate({...p,branch:'main'},spec,'demo'))
@@ -112,5 +114,26 @@ try{
  writeFileSync(join(stage,'app.js'),'stale')
  await assert.rejects(replaceFiles(dest,stage,()=>assert.fail('Unverified startup'),inventory),/changed after validation/)
  assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'old')
+ // Simulate power loss between two file replacements. First prove an edit blocks all writes.
+ const pending=join(dest,'updates','release-fixture')
+ mkdirSync(join(pending,'prior'),{recursive:true})
+ const full={}
+ for(const f of ['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']){
+  writeFileSync(join(pending,'prior',f),'old')
+  full[f]={prior:digest('old'),next:digest('candidate')}
+ }
+ writeFileSync(join(dest,'app.js'),'candidate')
+ writeFileSync(join(dest,'index.html'),'operator edit')
+ assert.throws(()=>restoreInterrupted(dest,pending,full),/conflicting local edits/)
+ assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'candidate')
+ writeFileSync(join(dest,'index.html'),'candidate')
+ const db=new DatabaseSync(join(dest,'jobs.sqlite'))
+ db.exec("CREATE TABLE jobs(id PRIMARY KEY,status,result);CREATE TABLE projects(id PRIMARY KEY,summary);INSERT INTO jobs VALUES(1,'Installing','')")
+ db.prepare('INSERT INTO projects VALUES(1,?)').run(JSON.stringify({delivery:{stage:pending,dest,inventory:full,installStarted:Date.now()-600000}}))
+ db.close()
+ assert.equal(recoverPending(dest,dest),2)
+ assert.equal(recoverPending(dest,dest),undefined)
+ assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'old')
+ assert.equal(readFileSync(join(dest,'index.html'),'utf8'),'old')
 }finally{rmSync(dest,{force:true,recursive:true})}
 console.log('Release scope, required regressions, failed CI repair, merge gates, remote drift and rollback passed')

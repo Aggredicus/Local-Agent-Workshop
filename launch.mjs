@@ -6,7 +6,7 @@ import {spawn} from 'node:child_process'
 import {setTimeout as wait} from 'node:timers/promises'
 const dir=fileURLToPath(new URL('.',import.meta.url))
 const url='http://127.0.0.1:17461'
-const version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
+let version
 async function probe(){
  let response
  try{response=await fetch(url+'/version',{redirect:'error',signal:AbortSignal.timeout(2500)})}
@@ -23,7 +23,14 @@ async function launch(){
  for(const file of ['arm.mjs','LAW Overnight.cmd','operator.mjs','evidence.mjs','trials.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','server.mjs','workshop.css','index.html','app.js','icons.js','studio.html','studio.js','repository.mjs','router.mjs','mark.svg']){
   if(!existsSync(join(dir,file)))throw Error('Missing '+file+'. Extract the full release or run the source build.')
  }
+ version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
  if(!await probe()){
+  const {recoverPending}=await import('./update.mjs')
+  const restored=recoverPending(dir)
+  if(restored!==undefined){
+   version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
+   console.log('Verified prior installation. Restored '+restored+' files.')
+  }
   const fd=openSync(join(process.env.LOCALAPPDATA,'LAW-startup.log'),'a')
   const child=spawn(process.execPath,['server.mjs'],{env:childEnv(),cwd:dir,detached:true,stdio:['ignore','ignore',fd],windowsHide:true})
   closeSync(fd);child.unref()

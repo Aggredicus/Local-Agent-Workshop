@@ -108,6 +108,8 @@ Multiple models are used sequentially. Expert selection inside a mixture-of-expe
 
 The optional ten-model batch downloads about 153 GB sequentially, with an available-space check, one retry and a local inventory check. Progress is per layer. The Models page displays the current download and its model library has individual controls. No models are removed. To start or resume the batch, first start Ollama and double-click **Resume model downloads.cmd**. Keep its console open while it works. Installed models are skipped. Ensure Windows remains awake for the duration.
 
+An interrupted installation is recorded separately. If **Installing** remains after five minutes, ensure the installer is no longer running. Stop only the Workshop worker for that folder and reopen the same launcher. It verifies prior bytes before restoring replaced files. If local edits or missing backups prevent recovery, preserve the folder and the private updates directory. Use a fresh extracted copy for comparison. Do not delete the saved journal.
+
 Closing Chrome leaves the worker running. For later overnight jobs, keep the PC awake and signed in. Lock the screen as needed. After reboot, start Ollama and reopen Workshop. Text generation restarts from the beginning. Project jobs use saved checkpoints and their original deadlines. Old release tasks without a matching approval stop for review. To stop the worker, identify only the node.exe running this folder’s server.mjs in Task Manager. Do not stop unrelated Node processes.
 
 ## 3D Studio

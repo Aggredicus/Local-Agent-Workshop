@@ -463,7 +463,8 @@ function updateState(state){
  const dependencies=new Map(state.board.map(r=>[r.id,r.predecessor]))
  const next=waiting.find(j=>!dependencies.get(j.id)||byId.get(dependencies.get(j.id))?.status==='Done')
  $('activity').textContent=current?'Running #'+current.id+' · '+current.kind+' · '+progress+(waiting.length?' · '+waiting.length+' queued':''):next?'Next #'+next.id+' · '+(next.due>Date.now()?new Date(next.due).toLocaleString():'Ready'):waiting.length?'Waiting for predecessor':'Worker idle · Queue empty'
- if(state.paused)$('activity').textContent='Paused · '+(current?'#'+current.id+' still running':waiting.length+' waiting')
+ if(jobs.some(j=>j.status==='Installing'))$('activity').textContent='Installing · If interrupted, see Help for recovery.'
+ else if(state.paused)$('activity').textContent='Paused · '+(current?'#'+current.id+' still running':waiting.length+' waiting')
  $('follow').hidden=!current||selected===current?.id
  $('follow').onclick=()=>go('task-'+current.id)
  if(!unchanged)historyList()

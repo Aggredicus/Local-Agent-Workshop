@@ -180,7 +180,7 @@ async function repositoryJob(job,signal){
   signal.throwIfAborted()
   if(authorizing||scanning||pull?.running||downloads()?.running)throw Error('Release ready. Desktop busy. Install the verified release after other work finishes.')
   summary.commit=night.commit
-  night.stage=stage;night.phase='Installing';night.installStarted=Date.now()
+  night.dest=fileURLToPath(new URL('.',import.meta.url));night.stage=stage;night.phase='Installing';night.installStarted=Date.now()
   db.exec('BEGIN IMMEDIATE')
   try{
    if(!sql("UPDATE jobs SET status='Installing',result=? WHERE id=? AND status='Running'").run(patch,job.id).changes)throw Error('Update cancelled.')
@@ -355,10 +355,7 @@ let active,setupCheck,authorizing=false
 async function work(){
  if(active)return
  const installing=sql("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing' LIMIT 1").get()
- if(installing){
-  if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>300000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
-  return
- }
+ if(installing)return // A lost installer must be reconciled against the on-disk journal first.
  if(paused())return
  const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') WHERE j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
  if(!job)return
