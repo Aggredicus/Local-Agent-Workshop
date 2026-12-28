@@ -62,7 +62,7 @@ textarea{resize:vertical;min-height:140px;font:15px/1.65 'Segoe UI',sans-serif;m
 .templates span,.privacy{color:var(--muted);font-size:13px}.privacy{margin-top:23px}
 #output h1{margin:20px 0 8px}.badge{border:1px solid var(--line);padding:4px 10px;border-radius:25px;display:flex;align-items:center;gap:7px}
 #info,#notice,#message,#pull,#batch{overflow-wrap:anywhere}#info{margin:4px 0 22px}#error:not(:empty),#offline{background:#3d2525;color:#ffcebe;padding:11px;border-radius:8px;margin-top:12px}
-#offline{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);z-index:20;box-shadow:var(--shadow);width:max-content;max-width:93%}
+#offline{margin:12px auto 0;width:92%;max-width:860px;background:#34291e;color:#ffe0ae;border:1px solid #634932}
 details.panel{padding:14px 20px}summary{cursor:pointer;font-weight:550}hr{border:0;border-top:1px solid var(--line);margin:22px 0}
 pre,#result{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;tab-size:2}pre{font:14px/1.65 var(--mono);max-height:48vh;overflow:auto}pre:not(:empty),#result:not(:empty){margin:15px 0}
 #result{font-size:16px}#result code{font:14px/1.65 var(--mono);color:#aceddc;background:#0d1b21;padding:1px 4px;border-radius:4px}
@@ -158,10 +158,77 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #scanStatus,#targetCount,#projectError,#runSummary{overflow-wrap:anywhere}
 #projectError{color:#ffb497}#profile{display:block;margin-top:6px;width:100%}#priorNotes{font-size:14px;color:var(--muted)}
 #runLog{background:var(--bg);padding:10px}#reportFile{margin-top:14px}
-#board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:12px;margin-top:12px}
-#board section{background:var(--bg,#0b111b);border:1px solid #33465a;border-radius:12px;padding:12px;min-width:0;max-height:320px;overflow:auto}
-#board h3{margin:0;font-size:14px}
-#board section div{display:grid;gap:6px;margin-top:10px;overflow-wrap:anywhere}
-#board button{white-space:normal;overflow-wrap:anywhere;justify-content:flex-start;text-align:left;height:auto}
+#board{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:14px}
+#board section{min-width:0;max-height:380px;overflow:auto;padding:3px}
+#board h3{font-size:13px;color:var(--muted);padding-bottom:8px;border-bottom:1px solid var(--line)}
+#board article{display:grid;gap:8px;margin-top:10px;overflow-wrap:anywhere;border:1px solid var(--line);background:#101720;padding:11px;border-radius:10px;border-top:2px solid #53637a}
+#board article[data-state=Running]{border-top-color:#7db7ff}
+#board article[data-state=Failed]{border-top-color:#ffad99}
+#board article[data-state=Done]{border-top-color:var(--accent)}
+#board article[data-state=Queued]{border-top-color:#f2c174}
+#board article a{font-size:14px;font-weight:600;line-height:1.45}
+#board article a:hover{text-decoration:underline}
+#board article>*{min-width:0}
+#board time{font-size:13px;color:#f4cc8b}
+#board [data-queue=Blocked]{color:#ffad99}
+#board [data-queue=Ready]{color:var(--accent)}
+#board button{white-space:normal;overflow-wrap:anywhere;font-size:13px;padding:7px}
 #gitInfo pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}
 #chain select{max-width:100%}
+
+/* A wider work surface for the board and source controls. */
+#repository{max-width:1180px;padding-inline:clamp(22px,3vw,52px)}
+#repository h3{font-size:15px;font-weight:600}
+.hero{margin-bottom:22px}
+.hero h1{margin:0}
+.branchLink,#modelCount{color:var(--accent);font-size:14px;font-weight:550}
+.branchLink:hover{text-decoration:underline}
+#workspace #form{border-color:#354558;background:linear-gradient(120deg,#18232e,#131a24 75%)}
+#workspace #form:focus-within{border-color:#508073}
+#workspace #prompt{background:#0c121a;font-size:16px}
+#workspace #hint{font-size:15px}
+#rail #new{background:#19352f;color:#93f3da;border-color:#30574e}
+#rail #new:hover{background:#23473f}
+#rail #new kbd{color:#9fddcc}
+#jobs button{border-radius:8px}
+#jobs small,#board small{font-family:'Segoe UI',system-ui,sans-serif;letter-spacing:.1px}
+#jobs button.active{box-shadow:inset 3px 0 var(--accent)}
+#go:disabled{opacity:1;color:#a9bbbf;background:#2c3d44}
+.sourceChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}
+.sourceChoices section{padding:16px;border-radius:12px;background:#0e151e;border:1px solid var(--line);display:flex;flex-direction:column}
+.sourceChoices p{margin:6px 0 14px;flex:1}
+.sourceChoices .line{justify-content:start}
+.sourceChoices button{font-size:13px;padding:9px 10px}
+#single,.requirements{border-top:1px solid var(--line);padding-top:14px;margin-top:18px}
+#repository summary{color:#bcd8f1;font-size:14px}
+#scopePanel{margin-top:24px}
+#scopeChoice{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:#112a29;border:1px solid #27514a;padding:10px 14px;border-radius:10px}
+#scopeMessage{color:#acf2dd;overflow-wrap:anywhere;margin:0}
+#targetCount,#scopeNote,#repository :is(summary,small,p){overflow-wrap:anywhere}
+#scopeNote.warning{color:#ffd096}
+#clearFiles{font-size:13px;padding:6px 10px}
+#fileList label:has(:checked){background:#162f2e;color:#b3f9e7}
+#fileList label{padding-inline:8px}
+#fileList{padding:4px 6px}
+#fileList input{flex:none}
+#fileList label:hover{background:#1b2633}
+#resumeLaw{margin-top:16px}
+#checkList{margin:14px 0;color:var(--muted);font-size:14px}
+#checkList>div{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:5px 18px;border-top:1px solid var(--line);padding:10px 0}
+#checkList p{grid-column:1/-1;margin:0;overflow-wrap:anywhere}
+#checkList strong{color:var(--ink);font-weight:550}
+#checkList :is([data-state=failed],[data-state=rejected]) span{color:#ffad99}
+#checkList :is([data-state=accepted],[data-state=passed]) span{color:var(--accent)}
+@media(max-width:1160px){#board{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:760px){
+ #repository{padding:20px 12px 70px}
+ .hero{margin-bottom:14px}
+ .sourceChoices{grid-template-columns:1fr}
+ #board{grid-template-columns:1fr}
+ #board section:has(article){max-height:none}
+ #board section:not(:has(article)){display:none}
+ #checkList small{grid-column:1/-1}
+ #repository button{min-height:42px}
+ .sourceChoices button{flex:1 1 auto}
+ #offline{font-size:13px}
+}

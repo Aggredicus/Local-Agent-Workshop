@@ -67,7 +67,7 @@ try{
  const shot=async n=>{
  if(['desktop','models','repository'].includes(n))await regression()
  await p.screenshot({path:join(root,n+'.png')})
- if(['desktop','models','answer','repository','home390','studio-rc','studio-mobile'].includes(n)){
+ if(['desktop','models','answer','repository','home390','queue1366','queue390','scope390','studio-rc','studio-mobile'].includes(n)){
   await p.evaluate(axe.source)
   const issues=await p.evaluate(async()=> (await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v=>[v.id,v.nodes.slice(0,3).map(n=>n.target)]))
   if(issues.length){console.log('Accessibility',n,JSON.stringify(issues));errors.push(n+' accessibility')}
@@ -107,11 +107,52 @@ try{
  const db=new DatabaseSync(join(root,'ForgeDesk/jobs.sqlite'))
  const source={repo:'Aggredicus/Local-Agent-Workshop',branch:'law-next',base:'a'.repeat(40),total:2,files:{'LAW-HANDOFF.md':'Resume cached work','example.js':'const flag=true'}}
  db.prepare('INSERT INTO offline VALUES(?,?,?)').run(source.repo,source.branch,JSON.stringify(source))
+ const addProject=(status,due,after=null,title='Show project status')=>{
+  const id=db.prepare("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Project','auto',?,'',?,?)").run(title,due,status).lastInsertRowid
+  const summary={repo:source.repo,branch:source.branch,base:source.base,managed:true,paths:['example.js'],attempts:2,profile:'node --test',after}
+  db.prepare('INSERT INTO projects(id,source,progress,summary) VALUES(?,?,?,?)').run(id,JSON.stringify(source),JSON.stringify({baseline:'passed',used:1,evidence:[{stage:'Baseline',status:'passed',ms:20,command:summary.profile}]}),JSON.stringify(summary))
+  return id
+ }
+ const future=Date.now()+3600000
+ const plan=addProject('Planned',future)
+ const dependent=addProject('Queued',future,plan)
+ const ready=addProject('Queued',future)
+ const later=addProject('Queued',future+3600000,null,'LongProjectTitle'.repeat(8))
  db.close()
+ const before=await api('state')
+ const minimal=await api('state?revision='+before.revision)
+ assert.ok(!minimal.jobs&&!minimal.board)
+ await p.clock.setFixedTime(new Date(future+1000))
+ await p.reload()
+ await p.waitForSelector('#board article')
+ for(const width of [1366,390,320]){
+  await p.setViewportSize({width,height:850})
+  const card=id=>p.locator('[data-task="'+id+'"]')
+  assert.match(await card(dependent).innerText(),new RegExp('Waiting.*#'+plan+' · Planned'))
+  assert.match(await card(ready).innerText(),/Ready/)
+  assert.match(await card(later).innerText(),/Scheduled/)
+  assert.ok(await card(later).locator('time').getAttribute('datetime'))
+  assert.ok(await card(plan).getByRole('button',{name:'Start #'+plan}).isVisible())
+  assert.equal(await p.locator('#board').evaluate(el=>el.scrollWidth-el.clientWidth),0)
+  await shot('queue'+width)
+ }
+ await p.focus('#open-'+later)
+ await p.keyboard.press('Enter')
+ await p.waitForURL('**/#task-'+later)
+ await p.waitForSelector('#runReport')
+ assert.match(await p.innerText('#checkList'),/Baseline/)
+ await p.click('a[href="#repository"]')
+ await p.setViewportSize({width:1366,height:850})
+ await p.clock.setFixedTime(new Date())
  await p.click('#cached')
  await p.click('#resumeLaw')
  assert.equal(await p.inputValue('#objective'),'Resume cached work')
  assert.equal(await p.locator('#fileList input:disabled').count(),1)
+ await p.fill('#objective','Change example.js. Preserve all checks.')
+ await p.click('#useNamed')
+ assert.equal(await p.isChecked('#allTargets'),false)
+ assert.equal(await p.isChecked('#fileList input:enabled'),true)
+ await p.click('#clearFiles')
  await p.check('#fileList input:enabled')
  assert.match(await p.innerText('#targetCount'),/example.js/)
  const summary='2 indexed · 1 editable · 1 read-only'
@@ -121,6 +162,10 @@ try{
  assert.equal(await p.innerText('#fileSummary'),summary)
  await p.fill('#pathsFilter','')
  assert.equal(await p.locator('#fileList input:checked').count(),1)
+ await p.setViewportSize({width:390,height:844})
+ await p.locator('#scopePanel').scrollIntoViewIfNeeded()
+ await shot('scope390')
+ await p.setViewportSize({width:1366,height:850})
  await p.fill('#branch','another-branch')
  assert.equal(await p.isVisible('#fileSummary'),false)
  await p.click('#new');await p.waitForSelector('#prompt')

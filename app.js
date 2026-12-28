@@ -1,3 +1,4 @@
+import {scopeReview,scopeWarning} from './scope.mjs'
 const $=id=>document.getElementById(id)
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -126,14 +127,15 @@ $('form').onsubmit=async e=>{
  }catch(err){$('error').textContent=err.message+' Check history before retrying.'}
  finally{busy=false;enable()}
 }
+let historyLimit=60
 function historyList(){
  const query=$('search').value.trim().toLowerCase()
  const list=cache.jobs.filter(j=>(filter==='All'||filter==='Saved'&&saved.has(j.id)||filter==='Active'&&['Queued','Running'].includes(j.status)||filter==='Failed'&&j.status==='Failed')&&('#'+j.id+' '+j.kind+' '+j.title+' '+j.model).toLowerCase().includes(query))
- const key=JSON.stringify([selected,filter,query,list,[...saved]])
+ const key=JSON.stringify([selected,filter,query,cache.revision,[...saved]])
  if(lastJobs===key)return
  lastJobs=key
  const old=document.activeElement?.dataset?.job
- $('jobs').replaceChildren(...list.map(j=>{
+ $('jobs').replaceChildren(...list.slice(0,historyLimit).map(j=>{
   const b=node('button'),meta=node('small'),dot=node('i'),time=node('time')
   dot.className='dot';b.dataset.state=j.status;b.dataset.job=j.id
   time.textContent=new Date(j.due).toLocaleDateString(undefined,{month:'short',day:'numeric'})
@@ -143,6 +145,11 @@ function historyList(){
   b.onclick=()=>go('task-'+j.id)
   return b
  }))
+ if(list.length>historyLimit){
+  const more=node('button','Show more · '+(list.length-historyLimit)+' remaining')
+  more.onclick=()=>{historyLimit+=60;lastJobs='';historyList();$('jobs').children[historyLimit-60]?.focus()}
+  $('jobs').append(more)
+ }
  if(!list.length)$('jobs').append(node('p',cache.jobs.length?'No matching tasks. Try another filter.':'Queued tasks will appear here.'))
  if(old)$('jobs').querySelector('[data-job="'+old+'"]')?.focus({preventScroll:true})
 }
@@ -264,8 +271,8 @@ function renderJob(j,waiting,current,progress){
  if(!same){$('details').open=j.kind!=='Scene'&&j.prompt.length<500;$('request').textContent=j.prompt}
  $('waiting').classList.toggle('live',j.status==='Running')
  const ahead=waiting.findIndex(v=>v.id===j.id)+(current?1:0)
- $('waiting').textContent=j.status==='Planned'?'In backlog · Start from the Repository board':j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
- $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.repository||j.project?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
+ $('waiting').textContent=j.status==='Planned'?'In backlog · Start from the Repository board':j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.project?queueLabel({...j,predecessor:j.project.after},new Map(cache.jobs.map(k=>[k.id,k]))).label:j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
+ $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.project?.commit?'Committed changes':j.repository||j.project?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
  if(changed){
   if(j.status==='Running'){
    const r=$('result')
@@ -316,7 +323,9 @@ function renderJob(j,waiting,current,progress){
  }
  $('handoff').hidden=false
  $('handoff').onclick=()=>{
- const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:(j.repository||j.project)?.repo||null,baseCommit:(j.repository||j.project)?.base||null,branch:(j.repository||j.project)?.branch||null,worktree:null},acceptanceCriteria:[],allowedPaths:j.project?.paths||(j.repository?[j.repository.path]:[]),checks:[],artifacts:[],nextStep:'Confirm repository, scope and checks before editing.',publishApproved:false}
+ const p=j.project
+ const criteria=p?[p.all?'Change each selected file.':'',p.expected?'Required text: '+p.expected:''].filter(Boolean):[]
+ const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:(j.repository||j.project)?.repo||null,baseCommit:(j.repository||j.project)?.base||null,branch:(j.repository||j.project)?.branch||null,worktree:null},acceptanceCriteria:criteria,allowedPaths:j.project?.paths||(j.repository?[j.repository.path]:[]),checks:p?.evidence||[],artifacts:p?.commit?[{kind:'localCommit',sha:p.commit}]:[],nextStep:j.status==='Failed'?'Review the failed checks and edit scope before retrying.':'Confirm repository, scope and checks before editing.',publishApproved:false}
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));link.download='LAW-task-'+j.id+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
  }
 
@@ -333,9 +342,12 @@ $('reply').onsubmit=async e=>{
   if(selected===parent)go('task-'+id)
  }catch(e){notify(e.message)}finally{$('sendReply').disabled=false}
 }
+$('single').ontoggle=()=>{if(!$('single').open)forget()}
+$('focusProject').onclick=()=>{$('repo').focus();$('resume').scrollIntoView({block:'start'})}
+$('importPacket').onclick=()=>$('packet').click()
 let pinned,expected
 function forget(){
- pinned=null;$('preview').textContent='';$('queueEdit').disabled=true
+ pinned=null;$('queueEdit').hidden=true;$('preview').textContent='';$('queueEdit').disabled=true
  $('notice').textContent=expected?'Imported base '+expected+' · check the revision before queuing.':''
 }
 for(const id of ['repo','branch','path'])$(id).oninput=forget
@@ -346,9 +358,10 @@ $('packet').onchange=async e=>{
   const p=JSON.parse(await file.text())
   if(p.schema!=='local-agent-workshop/handoff-v1'||typeof p.task?.objective!=='string')throw Error('Expected a LAW v1 handoff. Paste other tasks into the text box.')
   const r=p.repository||{}
-  $('repo').value=r.ownerAndName||'';$('branch').value=r.branch||'';$('path').value=p.allowedPaths?.[0]||''
+  $('repo').value=r.ownerAndName||'';$('branch').value=r.branch||'';$('path').value=p.allowedPaths?.length===1?p.allowedPaths[0]:''
+  $('single').open=!!$('path').value
   expected=r.baseCommit||null
-  $('objective').value=[p.task.objective,p.nextStep,...(p.acceptanceCriteria||[]),p.task.output?'Prior output for reference only:\n'+p.task.output:''].filter(Boolean).join('\n')
+  $('objective').value=[p.task.objective,...(p.acceptanceCriteria||[]).filter(x=>typeof x==='string')].filter(Boolean).join('\n')
   forget()
   if($('objective').value.length>5000)$('notice').textContent='Shorten imported text to 5,000 characters.'
  }catch(e){forget();$('notice').textContent=e.message}
@@ -356,6 +369,7 @@ $('packet').onchange=async e=>{
 const target=()=>({repo:$('repo').value.trim(),branch:$('branch').value.trim(),path:$('path').value.trim()})
 $('inspect').onclick=async()=>{
  forget()
+ invalidate()
  const q=target()
  $('inspect').disabled=true;$('notice').textContent='Reading GitHub…'
  try{
@@ -366,7 +380,7 @@ $('inspect').onclick=async()=>{
    if(!confirm('This handoff is stale. Imported '+expected+' and current '+base+'. Review the current file below and explicitly accept this new base?'))throw Error('Stale handoff. Reconcile the changes before queuing.')
    expected=base
   }
-  pinned={...q,base};$('queueEdit').disabled=false
+  pinned={...q,base};$('queueEdit').hidden=false;$('queueEdit').disabled=false
   $('notice').textContent='Pinned '+base+' · Uses the model picker below. Review the source, then queue one edit.'
  }catch(e){$('notice').textContent=e.message}finally{$('inspect').disabled=false}
 }
@@ -387,8 +401,9 @@ $('cancel').onclick=async()=>{
 }
 function updateState(state){
  const {jobs,free,available,live,sizes}=state
+ const unchanged=cache?.revision===state.revision
  cache=state
- renderBoard()
+ if(page==='repository')renderBoard()
  $('runtime').textContent='Version '+state.version+' · Local worker PID '+state.pid
  const sig=JSON.stringify([available,sizes])
  if($('model').dataset.key!==sig){
@@ -403,7 +418,9 @@ function updateState(state){
  online=available.length?['auto',...available]:[];enable()
  $('offline').hidden=!!online.length
  $('offline').textContent=state.ollamaOnline?'No local models. Choose a download in Models.':'Ollama is offline. Start Ollama to run local tasks.'
- $('health').textContent=online.length?'Ollama online':'No models'
+ $('health').textContent=online.length?'Ollama online':state.ollamaOnline?'No models':'Offline'
+ $('modelCount').textContent=available.length+' installed · '+free+' GiB free'
+ if(projectIndex)updateTargets()
  $('health').classList.toggle('online',!!online.length)
  $('capacity').textContent=available.length+' models'
  $('memory').textContent=free+' GiB free RAM · '+state.version
@@ -413,23 +430,28 @@ function updateState(state){
  const elapsed=ms=>Math.max(0,Math.floor((Date.now()-ms)/1000))
  const t=live?elapsed(live.started):0
  const progress=live?[live.phase,Math.floor(t/60)+'m '+t%60+'s',live.chars.toLocaleString()+' chars',live.updated&&elapsed(live.updated)>15?'last change '+elapsed(live.updated)+'s ago':''].filter(Boolean).join(' · '):''
- $('activity').textContent=current?'Running #'+current.id+' · '+current.kind+' · '+progress+(waiting.length?' · '+waiting.length+' queued':''):waiting.length?'Next #'+waiting[0].id+' · '+new Date(waiting[0].due).toLocaleString():'Worker idle · Queue empty'
+ const byId=new Map(jobs.map(j=>[j.id,j]))
+ const dependencies=new Map(state.board.map(r=>[r.id,r.predecessor]))
+ const next=waiting.find(j=>!dependencies.get(j.id)||byId.get(dependencies.get(j.id))?.status==='Done')
+ $('activity').textContent=current?'Running #'+current.id+' · '+current.kind+' · '+progress+(waiting.length?' · '+waiting.length+' queued':''):next?'Next #'+next.id+' · '+(next.due>Date.now()?new Date(next.due).toLocaleString():'Ready'):waiting.length?'Waiting for predecessor':'Worker idle · Queue empty'
  $('follow').hidden=!current||selected===current?.id
  $('follow').onclick=()=>go('task-'+current.id)
- historyList();renderLibrary()
+ if(!unchanged)historyList()
+ if(page==='models'||cache.pull?.running||cache.batch?.running||!$('download').hidden)renderLibrary()
  return [waiting,current,progress]
 }
 async function refresh(){
  const ticket=++turn
  clearTimeout(timer)
  try{
-  const state=await api('state')
+  const state=await api(cache?.revision?'state?revision='+encodeURIComponent(cache.revision):'state')
+  if(!state.jobs&&cache){state.jobs=cache.jobs;state.board=cache.board}
   if(ticket!==turn)return
   const params=updateState(state)
   if(selected){
    const job=state.jobs.find(j=>j.id===selected)
    if(!job){$('waiting').textContent='Task unavailable. Return to the workspace to select another.';return}
-   const row=activeJob?.id===selected&&activeJob.status===job.status&&activeJob.jobCount===state.jobs.length&&!['Running','Queued'].includes(job.status)?activeJob:await api('job/'+selected)
+   const row=activeJob?.id===selected&&activeJob.status===job.status&&activeJob.jobCount===state.jobs.length&&!['Running','Installing'].includes(job.status)?activeJob:await api('job/'+selected)
    if(ticket===turn){row.jobCount=state.jobs.length;renderJob(row,...params)}
   }
  }catch(e){
@@ -442,7 +464,6 @@ async function refresh(){
  }
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
-navigate()
 
 let projectIndex=null,targets=new Set(),projectBusy=false
 function invalidate(){
@@ -451,9 +472,30 @@ function invalidate(){
 }
 for(const key of ['repo','branch'])$(key).addEventListener('input',invalidate)
 $('packet').addEventListener('change',invalidate)
+function reviewTargets(){
+ const names=projectIndex?.files.filter(f=>f.editable).map(f=>f.path)||[]
+ return scopeReview($('objective').value,names,[...targets])
+}
+$('objective').addEventListener('input',()=>{if(projectIndex)updateTargets()})
+$('allTargets').onchange=()=>updateTargets()
+$('useNamed').onclick=()=>{
+ const {named}=reviewTargets()
+ if(named.length>6||!named.length)return
+ targets=new Set(named);$('pathsFilter').value='';showFiles()
+}
+$('clearFiles').onclick=()=>{targets.clear();showFiles()}
 function updateTargets(){
+ const review=reviewTargets()
+ $('scopeChoice').hidden=!review.named.length
+ $('scopeMessage').textContent='Named in task · '+review.named.join(', ')
+ $('useNamed').disabled=review.named.length>6||(!review.missing.length&&!review.extra.length)
+ $('clearFiles').disabled=!targets.size
+ const warning=scopeWarning(review,$('allTargets').checked)
+ $('scopeNote').textContent=warning||(!targets.size?'Select one to six editable files to continue.':!$('objective').value.trim()?'Enter the task above.':!online.length?'Start Ollama and choose a local model to run. You can still plan with Auto.':'')
+ $('scopeNote').classList.toggle('warning',!!warning)
  $('targetCount').textContent=targets.size+'/6 selected · '+[...targets].join(', ')
- $('planTask').disabled=$('runProject').disabled=!targets.size||projectBusy
+ $('planTask').disabled=!targets.size||projectBusy||!$('objective').value.trim()
+ $('runProject').disabled=$('planTask').disabled||!online.length
  $('projectModel').textContent='Model · '+$('repoModel').value
 }
 function showFiles(){
@@ -486,7 +528,7 @@ $('profile').onchange=showLessons
 $('repoModel').addEventListener('change',updateTargets)
 $('resumeLaw').onclick=()=>{
  if(!$('objective').value.trim()||confirm('Replace the current task with the committed handoff?')){
-  $('objective').value=projectIndex.handoff
+  $('objective').value=projectIndex.handoff;updateTargets()
   $('objective').focus()
  }
 }
@@ -495,7 +537,7 @@ $('cached').onclick=()=>scanBranch(true)
 $('localGit').onclick=()=>scanBranch(true,true)
 $('syncGit').onclick=()=>scanBranch(false,true)
 async function scanBranch(offline,managed=false){
- invalidate()
+ invalidate();forget()
  const {repo,branch}=target()
  $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
@@ -535,17 +577,39 @@ async function submitProject(planned){
  const prompt=$('objective').value.trim(),profile=$('profile').value
  if(!prompt||prompt.length>5000){$('projectError').textContent='Enter a task of 1–5,000 characters above.';$('objective').focus();return}
  if(expected&&expected!==base&&!confirm('The imported revision differs. Continue with the scanned revision '+base+'?'))return
+ const reviewedScope=scopeWarning(reviewTargets(),$('allTargets').checked)
+ if(reviewedScope&&!confirm(reviewedScope+' Continue with this exact selection?'))return
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
-  $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }
 function renderReport(j,same){
  const r=j.project
  $('runReport').hidden=!r
  if(!r)return
+ $('replan').hidden=!['Failed','Cancelled','Done'].includes(j.status)
+ $('replan').onclick=()=>{
+  if($('objective').value.trim()&&$('objective').value!==j.prompt&&!confirm('Replace the current project draft?'))return
+  invalidate();forget()
+  $('repo').value=r.repo;$('branch').value=r.branch;$('objective').value=j.prompt
+  $('expected').value=r.expected||'';$('startProject').value='';$('allTargets').checked=false
+  $('awake').checked=false;$('attempts').value=r.attempts;expected=r.base
+  $('path').value='';$('single').open=false
+  $('notice').textContent='Replanning #'+j.id+' from '+r.base.slice(0,10)+'. Reopen a source and review files before queuing.'
+  go('repository')
+ }
+ const evidence=r.evidence||[]
+ $('checkList').replaceChildren(...evidence.map(e=>{
+  const line=node('div'),name=e.stage==='Edit'?'Edit '+e.attempt:e.stage
+  line.dataset.state=e.status
+  line.append(node('strong',name),node('span',e.status),node('small',(e.ms/1000).toFixed(1)+' s'+(e.tokens!=null?' · '+e.tokens+' tokens':'')))
+  if(e.detail)line.append(node('p',e.detail))
+  return line
+ }))
+ if(!evidence.length&&r.baseline)$('checkList').textContent='Baseline '+r.baseline+' · '+(r.used||0)+' attempts used. See the saved log for details.'
  $('runSummary').textContent=(r.delivery?'Overnight · '+r.delivery.phase+(r.delivery.pr?' · PR #'+r.delivery.pr:'')+' · ':'')+(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
  $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
  $('reportFile').onclick=()=>{
@@ -571,31 +635,55 @@ function renderReport(j,same){
  }
  $('keepLesson').onclick=()=>save(true);$('dropLesson').onclick=()=>save(false)
 }
+const localTime=new Intl.DateTimeFormat(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+function queueLabel(r,jobs){
+ const prior=jobs.get(r.predecessor)
+ const blocked=r.predecessor&&(!prior||['Failed','Cancelled'].includes(prior.status))
+ const waiting=r.predecessor&&prior?.status!=='Done'
+ const future=r.due>Date.now()
+ const status=blocked?'Blocked':waiting?'Waiting':future?'Scheduled':'Ready'
+ const label=[status,localTime.format(r.due),r.predecessor?'#'+r.predecessor+' · '+(prior?.status||'Unavailable'):''].filter(Boolean).join(' · ')
+ return {status,label}
+}
+let boardKey=''
 function renderBoard(){
  const jobs=new Map(cache.jobs.map(j=>[j.id,j]))
  const rows=cache.board.map(x=>({...jobs.get(x.id),...x}))
- const key=JSON.stringify(rows)
- if($('board').dataset.key===key)return
- $('board').dataset.key=key
+ const key=JSON.stringify(rows.map(r=>[r.id,r.status,r.delivery,r.sha,r.due,r.status==='Queued'?queueLabel(r,jobs).label:'']))
+ if(boardKey===key)return
+ boardKey=key
+ const focus=$('board').contains(document.activeElement)?document.activeElement.id:''
+ $('boardPanel').hidden=!rows.length
  $('boardCount').textContent=rows.length+' tasks'
  $('board').replaceChildren()
  for(const [name,states] of [['Backlog',['Planned']],['In progress',['Queued','Running','Installing']],['Review',['Done']],['Stopped',['Failed','Cancelled']]]){
   const list=rows.filter(r=>states.includes(r.status))
+  if(name==='In progress')list.sort((a,b)=>Number(a.status==='Queued')-Number(b.status==='Queued')||a.due-b.due||a.id-b.id)
   const section=node('section')
   section.append(node('h3',name+' · '+list.length))
   for(const r of list){
-   const card=node('div'),open=node('button','#'+r.id+' · '+r.title)
-   open.onclick=()=>go('task-'+r.id)
-   card.append(open,node('small',r.repo.split('/').pop()+' / '+r.branch+' · '+(r.sha?r.sha.slice(0,10):r.status)+(r.predecessor?' · after #'+r.predecessor:'')))
+   const card=node('article'),open=node('a','#'+r.id+' · '+r.title.replace(/^# Continue LAW development\s*(?:Next task\s*[–—-])?\s*/,''))
+   card.dataset.state=r.status;card.dataset.task=r.id
+   open.id='open-'+r.id;open.href='#task-'+r.id
+
+   card.append(open,node('small',r.repo.split('/').pop()+' / '+r.branch+' · '+(r.sha?r.sha.slice(0,10):r.status)+(r.predecessor&&r.status!=='Queued'?' · after #'+r.predecessor:'')))
+   if(r.status==='Queued'){
+    const {label,status}=queueLabel(r,jobs)
+    const time=node('time',label)
+    time.dateTime=new Date(r.due).toISOString();time.dataset.queue=status
+    card.append(time)
+   }
    if(r.delivery)card.append(node('small','Overnight · '+r.delivery))
    if(r.status==='Planned'){
     const start=node('button','Start #'+r.id)
+    start.id='start-'+r.id
     start.onclick=async()=>{
      try{await api('start-plan',{id:r.id});await refresh()}catch(e){notify(e.message)}
     }
     card.append(start)
     if(r.managed&&r.repo==='Aggredicus/Local-Agent-Workshop'&&r.branch==='law-next'){
      const arm=node('button','Authorize overnight')
+     arm.id='arm-'+r.id
      arm.onclick=async()=>{
       const selector=prompt('Existing visible element ID for the regression, without #. Review the Windows confirmation to authorize this task.')
       if(!selector)return
@@ -609,6 +697,7 @@ function renderBoard(){
   }
   $('board').append(section)
  }
+ if(focus)($(focus)||$('open-'+focus.split('-').pop()))?.focus({preventScroll:true})
 }
 $('publishGit').onclick=async()=>{
  const p=projectIndex
@@ -623,3 +712,5 @@ $('publishGit').onclick=async()=>{
   $('publishState').replaceChildren(a)
  }catch(e){$('publishState').textContent=e.message}finally{$('publishGit').disabled=false}
 }
+
+navigate()
