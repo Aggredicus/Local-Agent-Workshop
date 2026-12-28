@@ -2,7 +2,17 @@
 
 **Goal** — Finish a GitHub issue from local files and Ollama after Codex becomes unavailable. Preserve the user’s changes, demonstrate correctness and leave a patch for review. GitHub credentials, the inference engine and the task record must work independently of this conversation.
 
-**Current boundary** — The desktop app generates text, draft diffs and simple 3D scenes. It reads individual public Aggredicus files and checks proposed patches in temporary Git repositories. It has no project shell executor, GitHub write identity or automatic access to Codex history. The GitHub connection used to inspect repositories during setup belongs to this chat. A checked item below describes available functionality. Open boxes are implementation work.
+**Current boundary** — Public Aggredicus repositories only. LAW uses snapshots and returns reviewable patches. No private checkout, GitHub write identity or access to Codex conversation history. Open items below include partially implemented features.
+
+## Desktop continuity milestone
+
+- [x] Save eligible branch source and open it offline with the committed task from LAW-HANDOFF.md.
+- [x] Select up to six existing editable files. Validate unique replacements and inspect a Git patch.
+- [x] Run a baseline and bounded repairs in offline Linux containers. Save progress and evidence locally.
+- [x] Approve or disable repository-specific lessons and choose preferred models by role.
+- [x] Check Windows and Linux on GitHub and gate main preview publication on both jobs.
+- [ ] Replay historical fixtures and score candidate improvements on held-out tasks. See [legacy review](Legacy-review.md).
+- [ ] Verify update signatures, rollback, native installation and unattended restart before a stable release.
 
 ## 1. What already works
 

@@ -1,3 +1,6 @@
+import {scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
+import {spawn} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
 import {choose} from './router.mjs'
 import http from 'node:http'
@@ -14,7 +17,11 @@ db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)"
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
 const host='127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
+db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
+const preferences=()=>Object.fromEntries(sql('SELECT * FROM defaults').all().map(r=>[r.role,r.model]))
 const catalog=[
+ ['gemma4:12b',7.6,'General reasoning · text input in LAW'],
+ ['qwen3.6:latest',23.9,'Mixture of experts · reasoning and code'],
  ['qwen3-coder:30b',19,'Coding · first choice for larger projects'],
  ['qwen2.5-coder:7b',4.7,'Short coding tasks'],
  ['gpt-oss:20b',14,'Reasoning and planning'],
@@ -88,6 +95,85 @@ function priorTurns(id){
  }
  return context
 }
+db.exec("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,source TEXT,progress TEXT,summary TEXT,log TEXT DEFAULT '',deadline INTEGER DEFAULT 0,awake INTEGER DEFAULT 0)")
+db.exec("CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY,repo TEXT,profile TEXT,note TEXT,enabled INTEGER)")
+const lessonsFor=(repo)=>sql('SELECT id,profile,note AS text FROM lessons WHERE repo=? AND enabled=1 ORDER BY id DESC LIMIT 12').all(repo)
+let indexed,scanning=false,awakeProcess,power='off'
+function wake(){
+ const needed=sql("SELECT 1 FROM jobs JOIN projects USING(id) WHERE awake=1 AND status IN ('Queued','Running') LIMIT 1").get()
+ if(!needed){
+  if(awakeProcess)awakeProcess.stdin.end()
+  awakeProcess=null;power='off';return
+ }
+ if(awakeProcess||power==='unavailable')return
+ if(process.platform!=='win32'){power='unavailable';return}
+ power='starting'
+ const child=spawn('powershell.exe',['-NoProfile','-NonInteractive','-File',fileURLToPath(new URL('awake.ps1',import.meta.url))],{windowsHide:true,stdio:['pipe','pipe','ignore']})
+ awakeProcess=child
+ const unavailable=()=>{if(awakeProcess===child){power='unavailable';awakeProcess=null}}
+ child.on('error',unavailable);child.stdin.on('error',unavailable)
+ child.on('exit',unavailable)
+ child.stdout.on('data',chunk=>{if(awakeProcess===child&&chunk.toString().includes('ready'))power='active'})
+}
+async function repositoryJob(job,signal){
+ const row=sql('SELECT source,progress FROM projects WHERE id=?').get(job.id)
+ const spec={...JSON.parse(row.progress),project:JSON.parse(row.source)}
+ const report=(phase,details='')=>{
+  const entry=new Date().toISOString()+'  '+phase+'\n'+(details?details+'\n':'')
+  sql("UPDATE projects SET log=substr(log||?,-48000) WHERE id=?").run(entry,job.id)
+  active.phase=phase;active.partial+=entry;active.updated=Date.now()
+ }
+ const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
+ report('Pinned '+spec.project.base.slice(0,12)+' · '+job.model+' · '+spec.paths.length+' editable files')
+ return runProject(spec,{report,checkpoint,signal,model:job.model,ollama,prompt:job.prompt})
+}
+async function projects(req,send,q){
+ try{
+  if(req.url==='/project-scan'){
+   if(scanning)return send({error:'A repository scan is already running.'},409)
+   scanning=true
+   try{
+    if(q.offline===true){
+     const row=sql('SELECT data FROM offline WHERE repo=? AND branch=?').get(q.repo,q.branch)
+     if(!row)throw Error('Scan this branch online once to save a local snapshot.')
+     indexed={...JSON.parse(row.data),offline:true}
+    }else{
+     indexed=await scan(q,AbortSignal.timeout(120000))
+     sql('INSERT OR REPLACE INTO offline VALUES(?,?,?)').run(indexed.repo,indexed.branch,JSON.stringify(indexed))
+    }
+    return send({...describe(indexed),offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
+   }finally{scanning=false}
+  }
+  if(req.url==='/project-lesson'){
+   const row=sql("SELECT summary FROM projects JOIN jobs USING(id) WHERE id=? AND status IN ('Done','Failed')").get(q.id)
+   if(!row||typeof q.text!=='string'||!q.text.trim()||q.text.length>500)return send({error:'Choose a completed project and a note of 1–500 characters.'},400)
+   const {repo,profile}=JSON.parse(row.summary)
+   sql('INSERT OR REPLACE INTO lessons VALUES(?,?,?,?,?)').run(q.id,repo,profile,q.text.trim(),q.enabled===true?1:0)
+   return send({ok:true})
+  }
+  const p=indexed
+  if(!p||p.repo!==q.repo||p.branch!==q.branch||p.base!==q.base)throw Error('Refresh the repository scan before queuing.')
+  const {paths,profile,attempts,prompt,model,due}=q
+  checkPlan(p,paths,profile,attempts)
+  if(typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)||!Number.isSafeInteger(due)||due>Date.now()+86400000||due<Date.now()-120000)throw Error('Check model, instructions and start time (within 24 hours).')
+  if(!!p.offline!==q.offline)throw Error("Refresh the selected source.")
+  if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
+  const lessons=q.lessons===true?lessonsFor(p.repo).filter(l=>l.profile===profile).slice(0,3):[]
+  if(typeof q.expected!=='string'||q.expected.length>200)throw Error('Expected text is too long.')
+  const data={paths,profile,attempts,lessons,all:q.all===true,expected:q.expected}
+  const summary={...data,offline:!!p.offline,repo:p.repo,branch:p.branch,base:p.base,total:p.total,indexed:Object.keys(p.files).length}
+  db.exec('BEGIN')
+  let id
+  try{
+   id=sql("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Project',?,?,'',?,'Queued')").run(model,prompt,due).lastInsertRowid
+   sql('INSERT INTO projects(id,source,progress,summary,awake) VALUES(?,?,?,?,?)').run(id,JSON.stringify(p),JSON.stringify(data),JSON.stringify(summary),q.awake===true?1:0)
+   db.exec('COMMIT')
+  }catch(e){db.exec('ROLLBACK');throw e}
+  wake()
+  return send({id})
+ }catch(e){return send({error:e.message.slice(0,400)},400)}
+}
+
 let active
 async function work(){
  if(active)return
@@ -95,13 +181,19 @@ async function work(){
  if(!job)return
  const controller=new AbortController()
  active={id:job.id,controller,started:Date.now(),partial:'',phase:job.pkg?'Checking npm':'Waiting for model'}
- const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(1800000)])
+ let budget=1800000
+ if(job.kind==='Project'){
+  sql('UPDATE projects SET deadline=? WHERE id=? AND deadline=0').run(Date.now()+7200000,job.id)
+  budget=sql('SELECT deadline FROM projects WHERE id=?').get(job.id).deadline-Date.now()
+ }
+ const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(Math.max(1,budget))])
  const finish=(state,text)=>sql("UPDATE jobs SET status=?,result=? WHERE id=? AND status='Running'").run(state,text,job.id)
  try{
   sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id)
+  if(budget<=0)throw Error('The two-hour project deadline expired.')
   if(job.model==='auto'){
    const recent=sql("SELECT model,status FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
-   const pick=choose(job,await installed(),os.freemem(),recent)
+   const pick=choose(job,await installed(),os.freemem(),recent,preferences())
    job.model=pick.model
    sql("UPDATE jobs SET model=? WHERE id=?").run(job.model,job.id)
    sql("INSERT OR REPLACE INTO routes VALUES(?,?)").run(job.id,pick.reason)
@@ -111,6 +203,12 @@ async function work(){
   if(job.kind==='Continue'&&!file)throw Error('Missing pinned source.')
   const history=priorTurns(job.id)
   const caps=await ensureLocal(job.model)
+  if(job.kind==='Project'){
+   const patch=await repositoryJob(job,signal)
+   signal.throwIfAborted()
+   finish('Done',patch)
+   return
+  }
   let source=''
   if(job.pkg){
    const url='https://registry.npmjs.org/'+encodeURIComponent(job.pkg)+'/latest'
@@ -156,10 +254,10 @@ async function work(){
   }
   finish('Done',active.partial+(reason==='length'?'\n[Output limit reached]':'')+(source?'\n\nSource • '+source:''))
  }catch(e){
-  const reason=signal.aborted?'The worker reached its 30-minute limit. Try a smaller model or shorter request.':e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
+  const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its two-hour deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
   finish('Failed',reason)
  }
- finally{active=null}
+ finally{active=null;if(job.kind==='Project')wake()}
 }
 const server=http.createServer(async(req,res)=>{
  const send=(data,status=200,type='application/json')=>{
@@ -179,13 +277,17 @@ const server=http.createServer(async(req,res)=>{
    let inventory=[],ollamaOnline=false
    try{inventory=await installed();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
-   return send({version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+   return send({preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
    if(row.id){
     row.parent=sql('SELECT parent FROM replies WHERE id=?').get(row.id)?.parent
     row.children=sql('SELECT id FROM replies WHERE parent=? ORDER BY id DESC').all(row.id).map(r=>r.id)
+   }
+   if(row.kind==='Project'){
+    const run=sql('SELECT summary,log,deadline,awake FROM projects WHERE id=?').get(row.id)
+    row.project={...JSON.parse(run.summary),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
    }
    if(row.kind==='Continue'){
     const {text,...meta}=JSON.parse(sql('SELECT data FROM snapshots WHERE id=?').get(row.id).data)
@@ -200,6 +302,14 @@ const server=http.createServer(async(req,res)=>{
   req.setEncoding('utf8')
   for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
   const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
+  if(req.url==='/preference'){
+   const {role}=JSON.parse(body)
+   if(!['general','planning','coding','geometry','project'].includes(role)||model!==''&&!(await installed()).some(m=>m.name===model))return send({error:'Choose a role and installed model.'},400)
+   if(model)sql('INSERT OR REPLACE INTO defaults VALUES(?,?)').run(role,model)
+   else sql('DELETE FROM defaults WHERE role=?').run(role)
+   return send({ok:true})
+  }
+  if(req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{
@@ -221,7 +331,7 @@ const server=http.createServer(async(req,res)=>{
   }
   if(req.url==='/cancel'){
    sql("UPDATE jobs SET status='Cancelled' WHERE id=? AND status IN ('Queued','Running')").run(id)
-   if(active?.id===id)active.controller.abort()
+   if(active?.id===id)active.controller.abort();wake()
    return send({ok:true})
   }
   if(req.url!=='/queue'||kind==='Continue'||!Object.hasOwn(modes,kind)||(model!=='auto'&&!(await installed()).some(m=>m.name===model))||typeof prompt!=='string'||!prompt.trim()||prompt.length>(kind==='Scene'?16000:5000)||typeof pkg!=='string'||pkg.length>150||pkg&&!/^(@[a-z0-9_-]+\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg)||!Number.isSafeInteger(due))return send({error:'Check prompt, date and npm package name.'},400)
@@ -238,5 +348,6 @@ const server=http.createServer(async(req,res)=>{
 })
 server.listen(17461,'127.0.0.1',()=>{
  db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
+ wake()
  setInterval(work,1000)
 })

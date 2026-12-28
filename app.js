@@ -5,7 +5,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='project-scan'?125000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -42,7 +42,7 @@ function navigate(){
   activeJob=null;raw=false
   $('state').replaceChildren();$('request').textContent='';$('links').replaceChildren();$('resultHeading').textContent='Response';$('question').value='';$('waiting').classList.remove('live')
   $('title').textContent='Task #'+id;$('result').replaceChildren();$('info').textContent='';$('waiting').textContent='Loading…'
-  for(const name of ['links','tail','reply','opinion','state','handoff','reuse','pin','studio','details','diff','cancel','raw','copy'])$(name).hidden=true
+  for(const name of ['runReport','links','tail','reply','opinion','state','handoff','reuse','pin','studio','details','diff','cancel','raw','copy'])$(name).hidden=true
  }
  $('main').scrollTop=0;document.title='Local Agent Workshop · '+(id?'Task #'+id:page[0].toUpperCase()+page.slice(1))
  if(cache)historyList()
@@ -152,7 +152,20 @@ for(const b of $('filters').children)b.onclick=()=>{
  for(const t of $('filters').children)t.setAttribute('aria-pressed',t===b)
  if(cache)historyList()
 }
+function prefOptions(){
+ const sel=$('prefModel'),role=$('prefRole').value
+ sel.replaceChildren(new Option('Automatic ranking',''),...cache.available.map(m=>new Option(m,m)))
+ sel.value=cache.preferences[role]||''
+ if(sel.selectedIndex<0)sel.selectedIndex=0
+ $('prefSummary').textContent=Array.from($('prefRole').options).filter(o=>cache.preferences[o.value]).map(o=>o.text+' · '+cache.preferences[o.value]).join('  /  ')||'Using automatic ranking for all tasks.'
+}
+$('prefRole').onchange=prefOptions
+$('savePref').onclick=async()=>{
+ try{await api('preference',{role:$('prefRole').value,model:$('prefModel').value});await refresh();notify('Auto preference saved')}catch(e){notify(e.message)}
+}
 function renderLibrary(){
+ const key=JSON.stringify([cache.available,cache.preferences])
+ if($('prefModel').dataset.key!==key){$('prefModel').dataset.key=key;prefOptions()}
  const {catalog,available,batch,pull,sizes}=cache
  const count=batch?.items.filter(t=>available.includes(t.name)).length||0
  const active=batch?.items.find(t=>!available.includes(t.name)&&!['Waiting','Installed'].includes(t.status)&&!t.status.startsWith('Failed'))
@@ -161,7 +174,7 @@ function renderLibrary(){
  $('pull').textContent=pull?pull.model+' · '+pull.status:''
  $('download').hidden=!batch?.running&&!pull?.running
  $('download').textContent=batch?.running?'Downloading · '+count+'/'+batch.items.length:'Model download'
- const list=[...available.map((name,i)=>[name,+(sizes[i]/1e9).toFixed(1),catalog.find(c=>c[0]===name)?.[2]||'Installed locally']),...catalog.filter(c=>!available.includes(c[0]))]
+ const list=[...available.map((name,i)=>[name,+(sizes[i]/1e9).toFixed(1),[catalog.find(c=>c[0]===name)?.[2]||'Installed locally',cache.details[i]].filter(Boolean).join(' · ')]),...catalog.filter(c=>!available.includes(c[0]))]
  const scope=$('scope').value,q=$('findModel').value.toLowerCase()
  const signature=JSON.stringify([list,scope,q,batch?.running,pull?.running,$('model').value])
  if($('library').dataset.key===signature)return
@@ -241,7 +254,7 @@ function renderJob(j,waiting,current,progress){
  }
  $('result').classList.toggle('stream',j.status==='Running')
  const changed=!same||activeJob.result!==j.result||activeJob.status!==j.status
- activeJob=j
+ activeJob=j;renderReport(j,same)
  $('studio').hidden=j.kind!=='Scene'||j.status!=='Done';$('studio').href='/studio.html#'+j.id
  $('title').textContent=j.kind+' #'+j.id
  $('state').hidden=false;$('state').dataset.state=j.status
@@ -252,7 +265,7 @@ function renderJob(j,waiting,current,progress){
  $('waiting').classList.toggle('live',j.status==='Running')
  const ahead=waiting.findIndex(v=>v.id===j.id)+(current?1:0)
  $('waiting').textContent=j.status==='Running'?progress||'Starting model…':j.status==='Queued'?(j.due>Date.now()?'Scheduled for '+new Date(j.due).toLocaleString():ahead>0?ahead+' ahead in the queue':'Starting shortly…'):j.status==='Cancelled'?'Cancelled. No further output will arrive.':''
- $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.repository?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
+ $('resultHeading').textContent=j.status==='Failed'?'Task failed':j.repository||j.project?'Proposed patch':j.kind==='Scene'?'Scene data':'Response'
  if(changed){
   if(j.status==='Running'){
    const r=$('result')
@@ -260,10 +273,10 @@ function renderJob(j,waiting,current,progress){
    else r.textContent=j.result
    if($('tail').getAttribute('aria-pressed')==='true')r.scrollTop=r.scrollHeight
   }
-  else renderText(j.result,!!j.repository&&j.status==='Done')
+  else renderText(j.result,!!(j.repository||j.project)&&j.status==='Done')
  }
  $('raw').hidden=!j.result||j.status!=='Done';$('raw').textContent=raw?'Formatted':'Plain text'
- $('raw').onclick=()=>{raw=!raw;$('raw').textContent=raw?'Formatted':'Plain text';renderText(j.result,!!j.repository)}
+ $('raw').onclick=()=>{raw=!raw;$('raw').textContent=raw?'Formatted':'Plain text';renderText(j.result,!!(j.repository||j.project))}
  $('copy').hidden=!j.result;$('copy').onclick=()=>copyText(j.result)
  $('cancel').hidden=!['Queued','Running'].includes(j.status)
  $('pin').hidden=false;$('pin').setAttribute('aria-pressed',saved.has(j.id));$('pin').lastChild.textContent=saved.has(j.id)?'Saved':'Save'
@@ -292,10 +305,10 @@ function renderJob(j,waiting,current,progress){
  $('review').disabled=true
  try{const r=await api('queue',{model:$('critic').value,kind:'Review',prompt,due:Date.now()});go('task-'+r.id)}catch(e){notify(e.message)}finally{$('review').disabled=false}
  }
- $('diff').hidden=!j.repository||j.status!=='Done'
- if(j.repository){
-  const r=j.repository
-  $('info').textContent+=' · '+r.repo+' @ '+r.base.slice(0,10)+' / '+r.path+(j.status==='Done'?' · Git apply checked in isolation. Project tests pending.':'')
+ $('diff').hidden=!(j.repository||j.project)||j.status!=='Done'
+ if(j.repository||j.project){
+  const r=j.repository||j.project
+  $('info').textContent+=' · '+r.repo+' @ '+r.base.slice(0,10)+' / '+(r.path||r.paths.join(', '))+(j.status==='Done'?(j.project?' · Selected checks passed.':' · Git apply checked in isolation. Project tests pending.'):'')
   $('diff').onclick=()=>{
    const link=document.createElement('a')
    link.href=URL.createObjectURL(new Blob([j.result],{type:'text/plain'}));link.download='LAW-'+r.base.slice(0,10)+'-'+j.id+'.patch';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
@@ -303,7 +316,7 @@ function renderJob(j,waiting,current,progress){
  }
  $('handoff').hidden=false
  $('handoff').onclick=()=>{
- const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:j.repository?.repo||null,baseCommit:j.repository?.base||null,branch:j.repository?.branch||null,worktree:null},acceptanceCriteria:[],allowedPaths:j.repository?[j.repository.path]:[],checks:[],artifacts:[],nextStep:'Confirm repository, scope and checks before editing.',publishApproved:false}
+ const packet={schema:'local-agent-workshop/handoff-v1',exportedAt:new Date().toISOString(),task:{id:j.id,mode:j.kind,status:j.status,model:j.model,route:j.route,objective:j.prompt,output:j.result,package:j.pkg},repository:{ownerAndName:(j.repository||j.project)?.repo||null,baseCommit:(j.repository||j.project)?.base||null,branch:(j.repository||j.project)?.branch||null,worktree:null},acceptanceCriteria:[],allowedPaths:j.project?.paths||(j.repository?[j.repository.path]:[]),checks:[],artifacts:[],nextStep:'Confirm repository, scope and checks before editing.',publishApproved:false}
  const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([JSON.stringify(packet,null,2)],{type:'application/json'}));link.download='LAW-task-'+j.id+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),20000)
  }
 
@@ -429,3 +442,109 @@ async function refresh(){
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})
 navigate()
+
+let projectIndex=null,targets=new Set(),projectBusy=false
+function invalidate(){
+ projectIndex=null;$('resumeLaw').hidden=true;targets.clear();$('scopePanel').hidden=true
+ $('scanStatus').textContent='';$('useNotes').checked=false
+}
+for(const key of ['repo','branch'])$(key).addEventListener('input',invalidate)
+$('packet').addEventListener('change',invalidate)
+function updateTargets(){
+ $('targetCount').textContent=targets.size+'/6 selected · '+[...targets].join(', ')
+ $('runProject').disabled=!targets.size||projectBusy
+ $('projectModel').textContent='Model · '+$('repoModel').value
+}
+function showFiles(){
+ const term=$('pathsFilter').value.toLowerCase()
+ const frag=document.createDocumentFragment()
+ for(const f of projectIndex.files){
+  if(!(f.path+' '+f.symbols.join(' ')).toLowerCase().includes(term))continue
+  const row=node('label'),input=node('input'),info=node('span',f.path)
+  input.type='checkbox';input.disabled=!f.editable;input.checked=targets.has(f.path)
+  input.onchange=()=>{
+   if(input.checked&&targets.size>=6){input.checked=false;notify('Choose up to six editable files.');return}
+   if(input.checked)targets.add(f.path);else targets.delete(f.path)
+   updateTargets()
+  }
+  info.append(node('small',(!f.editable?'Read only · ':'')+f.size.toLocaleString()+' chars · '+f.symbols.slice(0,6).join(', ')))
+  row.className='tick';row.append(input,info);frag.append(row)
+ }
+ $('fileList').replaceChildren(frag)
+ if(!$('fileList').childElementCount)$('fileList').textContent='No matching paths.'
+ updateTargets()
+}
+function showLessons(){
+ const notes=projectIndex.lessons.filter(n=>n.profile===$('profile').value).slice(0,3)
+ $('useNotes').checked=false;$('useNotes').disabled=!notes.length
+ $('priorNotes').replaceChildren(...notes.map(n=>node('p','Reviewed #'+n.id+' · '+n.text)))
+ if(!notes.length)$('priorNotes').textContent='No approved lessons for this profile.'
+}
+$('pathsFilter').oninput=showFiles
+$('profile').onchange=showLessons
+$('repoModel').addEventListener('change',updateTargets)
+$('resumeLaw').onclick=()=>{
+ if(!$('objective').value.trim()||confirm('Replace the current task with the committed handoff?')){
+  $('objective').value=projectIndex.handoff
+  $('objective').focus()
+ }
+}
+$('scan').onclick=()=>scanBranch(false)
+$('cached').onclick=()=>scanBranch(true)
+async function scanBranch(offline){
+ invalidate()
+ const {repo,branch}=target()
+ $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('cached').disabled=$('scan').disabled=true
+ try{
+  const result=await api('project-scan',{repo,branch,offline})
+  if(target().repo!==repo||target().branch!==branch)return
+  projectIndex=result
+  $('resumeLaw').hidden=!result.handoff
+  $('scanStatus').textContent=(offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
+  $('pathsFilter').value='';$('profile').replaceChildren(...result.profiles.map(v=>new Option(v,v)))
+  $('scopePanel').hidden=false;$('projectError').textContent=''
+  showFiles();showLessons()
+ }catch(e){$('scanStatus').textContent=e.message}finally{$('cached').disabled=$('scan').disabled=false}
+}
+$('runProject').onclick=async()=>{
+ if(!projectIndex||projectBusy)return
+ const {repo,branch,base}=projectIndex
+ const prompt=$('objective').value.trim(),profile=$('profile').value
+ if(!prompt||prompt.length>5000){$('projectError').textContent='Enter a task of 1–5,000 characters above.';$('objective').focus();return}
+ if(expected&&expected!==base&&!confirm('The imported revision differs. Continue with the scanned revision '+base+'?'))return
+ const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
+ projectBusy=true;updateTargets()
+ try{
+  const result=await api('project-run',{repo,branch,base,offline:projectIndex.offline,paths:[...targets],model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  $('projectError').textContent='';go('task-'+result.id)
+ }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
+}
+function renderReport(j,same){
+ const r=j.project
+ $('runReport').hidden=!r
+ if(!r)return
+ $('runSummary').textContent=(r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
+ $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
+ $('reportFile').onclick=()=>{
+  const a=node('a');a.download='LAW-run-'+j.id+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({id:j.id,model:j.model,status:j.status,task:j.prompt,...r,result:j.result},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+ }
+ $('learn').hidden=!['Done','Failed'].includes(j.status)
+ const f=r.findings
+ $('finding').textContent=f.rejects+' rejected edits · '+f.failures+' failed candidates · '+(f.recovered?'patch verified against selected checks':'no verified patch')+'. Review the evidence before approving a note.'
+ if(!same||$('learn').dataset.status!==j.status){
+  $('learn').dataset.status=j.status
+  $('lesson').value=r.lesson?.note||f.suggestions.join(' ').slice(0,500)
+  $('lessonState').textContent=r.lesson?.enabled?'Approved. Future runs can opt in.':'No active lesson.'
+  $('dropLesson').disabled=!r.lesson?.enabled
+ }
+ async function save(enabled){
+  try{
+   const text=enabled?$('lesson').value:r.lesson?.note
+   await api('project-lesson',{id:j.id,text,enabled})
+   r.lesson={note:text,enabled}
+   $('lessonState').textContent=enabled?'Approved. Rescan the branch to use this note.':'Disabled for future runs.'
+   $('dropLesson').disabled=!enabled;invalidate()
+  }catch(e){notify(e.message)}
+ }
+ $('keepLesson').onclick=()=>save(true);$('dropLesson').onclick=()=>save(false)
+}

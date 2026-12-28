@@ -55,6 +55,15 @@
 <button id="tail" hidden aria-pressed="false">Follow output ↓</button><div id="waiting" role="status"></div><div id="result" tabindex="0" aria-label="Task output"></div>
 <div class="line"><a id="studio" class="primary" hidden href="/studio.html">Open in 3D Studio ↗</a><button hidden id="diff">Download patch</button><button hidden id="handoff" data-icon="download">Export handoff</button></div>
 </section>
+<section class="panel" id="runReport" hidden>
+<h2>Run report</h2><p id="runSummary"></p>
+<details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
+<button id="reportFile">Export report</button>
+<div id="learn" hidden><hr><h2>Review a lesson</h2>
+<p id="finding"></p>
+<label>Guidance for future runs of this repository and test profile<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>
+<div class="line"><button id="keepLesson">Approve lesson</button><button id="dropLesson">Disable</button></div>
+<p id="lessonState" role="status"></p></div></section>
 <form id="reply" hidden class="panel">
 <label for="question">Continue this conversation</label>
 <textarea id="question" required maxlength="5000" placeholder="Ask a follow-up about this answer…"></textarea>
@@ -66,7 +75,7 @@
 </div>
 <section id="repository" class="page" hidden>
 <div class="eyebrow">Repository</div><h1>Continue from Codex</h1>
-<p>Build a local patch for one public Aggredicus file. No commits or pushes.</p>
+<p>Preview one file or scan an entire public Aggredicus project. No commits or pushes.</p>
 <div id="resume" class="panel">
 <h2>1. Choose the source</h2>
 <label>Import a LAW handoff · optional<input type="file" accept=".json" id="packet"></label>
@@ -75,12 +84,36 @@
 <p>Preview sends the repository, branch and path to GitHub. The queued snapshot stays on this PC.</p>
 <button id="inspect" data-icon="code">Preview pinned file</button>
 <p id="notice" role="status"></p><pre id="preview"></pre>
-<hr><h2>2. Request one change</h2>
+<hr><h2>2. Describe the task</h2>
 <label>Task and acceptance criteria<textarea id="objective" maxlength="5000" placeholder="Paste a Codex handoff or describe the change and expected behavior."></textarea></label>
-<div class="line"><select id="repoModel" aria-label="Patch model"></select><button id="queueEdit" class="primary" disabled>Queue local patch</button></div>
-</div></section>
+<div class="line"><select id="repoModel" aria-label="Patch model"></select><button id="queueEdit" class="primary" disabled>Queue single-file patch</button></div>
+</div><div class="panel" id="automation">
+<div class="line"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
+<p>Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
+<button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
+<p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>
+<button id="resumeLaw" hidden>Load committed handoff into task</button><p id="scanStatus" role="status"></p>
+<div id="scopePanel" hidden>
+<label>Filter paths and symbols<input type="search" id="pathsFilter" placeholder="Search source, functions and tests"></label>
+<div id="fileList"></div><p id="targetCount"></p>
+<div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
+<label>Required text in at least one target · optional<input type="text" id="expected" maxlength="200"></label>
+<label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
+<label class="tick"><input type="checkbox" id="allTargets" checked>Require a change to every selected file</label>
+<label class="tick"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>
+<div id="priorNotes"></div>
+<label class="tick"><input type="checkbox" id="useNotes">Include the reviewed lessons shown above</label>
+<p>Requires Docker Desktop in Linux mode and the pinned image in README. The selected tests run in fresh offline containers with no host mounts. Only run code you trust. Two-hour worker limit. No dependency installs, pushes or merges.</p>
+<div class="line"><button id="runProject" class="primary" disabled>Queue project</button><small id="projectModel"></small></div>
+<p role="alert" id="projectError"></p>
+</div></div>
+</section>
 <section id="models" class="page" hidden>
 <div class="eyebrow">Local runtime</div><h1>Model library</h1>
+<section class="panel"><h2>Auto preferences</h2>
+<div class="line"><label>Task<select id="prefRole"><option value="project">Project edits</option><option value="coding">Coding &amp; review</option><option value="planning">Planning</option><option value="general">General</option><option value="geometry">3D design</option></select></label>
+<label>First choice<select id="prefModel"></select></label><button id="savePref">Save preference</button></div>
+<p id="prefSummary" role="status"></p></section>
 <p id="batch"></p><p id="pull" role="status"></p>
 <div class="line"><label class="search" data-icon="search"><input id="findModel" type="search" placeholder="Search models" aria-label="Search models"></label><select id="scope" aria-label="Filter models"><option>All models</option><option>Installed</option><option>Available</option></select></div>
 <p>Auto chooses one local model per task using task type, free RAM and recent failures. Select a model to override it.</p>
