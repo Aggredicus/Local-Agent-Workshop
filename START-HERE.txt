@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.3.0-rc.1    Windows release candidate
+LOCAL AGENT WORKSHOP    0.4.0-rc.1    Windows release candidate
 
 Start here
 
@@ -11,6 +11,12 @@ Start here
    Use Chrome only. No npm install is needed for this Windows package.
 5. Try Ask, then use the follow-up box on the result. Use the question
    mark in the header for shortcuts and the active worker process ID.
+
+Offline projects
+
+Connect or refresh GitHub once in Repository, then use Open local Git.
+Git mode commits passing edits locally. Patch-only mode has no commits.
+Review all changes before publishing. See README for Docker preparation.
 
 Updating
 

@@ -9,6 +9,7 @@ permissions:
   contents: read
 jobs:
   windows:
+    if: github.event.repository.private == false
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -22,11 +23,14 @@ jobs:
       - run: npm run check
       - run: ./package-windows.ps1
       - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
+          retention-days: 1
           name: windows-${{ github.sha }}
           path: dist/*
           if-no-files-found: error
   container:
+    if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:

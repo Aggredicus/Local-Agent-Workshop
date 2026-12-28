@@ -2,6 +2,20 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
+## Work without internet
+
+Launch **Local Agent Workshop.cmd** to start the worker and open Chrome. Bookmark http://127.0.0.1:17461/ in Chrome on the same PC. A bookmark needs a running worker. For sign-in startup create a shortcut to node.exe with the absolute path to launch.mjs followed by --check in the Windows Startup folder. Remove that shortcut to disable sign-in startup. The packaged interface loads locally. Start Ollama for inference and Docker for tests.
+
+### From a GitHub checkpoint to a reviewed change
+
+1. In Repository enter a trusted public Aggredicus project and branch. **Connect or refresh GitHub** fetches the selected branch and its history. **Open local Git** reopens the saved Git database offline. The two patch-only buttons use snapshots without creating commits.
+2. Review the local revision, load the handoff if available and select the editable paths, model and checks. Save tasks to the backlog. To build a sequence, choose a preceding task before saving its successor. Start planned tasks individually or queue successors ahead of time. They wait until the predecessor finishes. A failed predecessor or unexpected head blocks edits by failing the dependent task. Review and replan it. Independent tasks pinned to an outdated head fail closed.
+3. The board follows the local SQLite queue. Passing jobs in Git mode create ordinary local Git commits on law-local. Each commit records the job number, changed paths and test profile. The report keeps the objective, patch and evidence. The Git transaction also saves a per-job reference to avoid duplicate commits on recovery. Unrelated paths and executable bits are preserved. A commit is local evidence, not permission to release.
+4. Open local Git again to see the latest commits. When connected, refresh to compare the target. LAW advances automatically only if the target contains all local history. Diverged histories are retained. Review **all** outgoing task patches. Publish review branch explicitly sends the commits to a public law/review-* branch using an existing Git Credential Manager sign-in. Neither task prompts nor logs are added by LAW to commit messages. Check the actual file contents for sensitive data before publishing. If GitHub moved, refresh first. If credentials are unavailable the commits stay local and you can download each patch.
+5. Open the comparison and review a pull request. Use a regular merge commit to preserve ancestry, then refresh GitHub in LAW. Squashes and rebases may appear divergent and need manual reconciliation. LAW never force-pushes or automatically merges generated changes. The board stays on this PC and does not sync GitHub Issues.
+
+Git data is stored under %LOCALAPPDATA%\ForgeDesk\git in a separate bare repository per project and branch. Back up the entire ForgeDesk directory with the worker stopped. No user checkout or staging area is touched. History may use more disk than the filtered source index. Scans omit restricted files and tests run on eligible files only. No private repository, Git LFS payload or submodule provisioning. Run full CI before merging. The workflow uses standard public runners, skips private repositories and retains temporary main artifacts for one day.
+
 ## GitHub delivery and offline continuation
 
 [Actions](https://github.com/Aggredicus/Local-Agent-Workshop/actions/workflows/delivery.yml) tests pushes to law-next and main and pull requests targeting them. Windows builds the ZIP after Chrome checks. Linux verifies the project runner. A passing main build publishes a commit-specific [preview](https://github.com/Aggredicus/Local-Agent-Workshop/releases) with SHA-256. Download both files from the same release and compare Get-FileHash with the checksum before extracting into a new folder. Keep the prior folder for rollback. Stop the prior worker after its queue drains. Published previews do not silently replace running software. Checksums detect corruption and are not publisher signatures.
@@ -12,7 +26,7 @@ This branch starts the Windows desktop edition of LAW. Its baseline is a local O
 4. Set one to four attempts, optional required text and a start time up to 24 hours ahead. Each project has a two-hour deadline from first execution. Keep the worker running. Optional stay-awake requests do not prevent shutdown or a forced sleep. Review the patch and report against the pinned revision. Approved notes are opt-in by repository and test profile. Logs, source and notes remain in local SQLite in plain text.
 5. In Models choose a preferred installed model per role. Auto still accounts for memory and recent failures. Manual selection takes priority. The interface uses text inputs. See [recovery decisions](Legacy-review.md) and [the next task](LAW-HANDOFF.md).
 
-## Windows release candidate 0.3.0-rc.1
+## Windows release candidate 0.4.0-rc.1
 
 For a prebuilt ZIP, extract all files and read [START-HERE.txt](START-HERE.txt). This is a local, single-user preview for Windows and Chrome. No installers, cloud accounts or model weights are bundled. Use a trusted Windows account. The local worker does not authenticate other local processes.
 

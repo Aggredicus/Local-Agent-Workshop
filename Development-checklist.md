@@ -2,7 +2,15 @@
 
 **Goal** — Finish a GitHub issue from local files and Ollama after Codex becomes unavailable. Preserve the user’s changes, demonstrate correctness and leave a patch for review. GitHub credentials, the inference engine and the task record must work independently of this conversation.
 
-**Current boundary** — Public Aggredicus repositories only. LAW uses snapshots and returns reviewable patches. No private checkout, GitHub write identity or access to Codex conversation history. Open items below include partially implemented features.
+**Current boundary** — Public Aggredicus repositories only. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
+
+## Local Git milestone
+
+- [x] Preserve history offline in a separate Git database. Check the expected head and commit verified paths atomically.
+- [x] Plan a backlog, queue dependent tasks and track the review queue locally.
+- [x] Compare local and remote history, fast-forward safe updates and preserve divergence.
+- [ ] Verify authenticated review publication end to end with a real approved change.
+- [ ] Reconcile squash merges and synchronize GitHub Issues and local project status.
 
 ## Desktop continuity milestone
 
