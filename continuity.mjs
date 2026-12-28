@@ -1,14 +1,15 @@
 import {createHash,randomUUID} from 'node:crypto'
-import {existsSync,mkdirSync,rmSync} from 'node:fs'
-import {join} from 'node:path'
+import {existsSync,realpathSync,lstatSync,mkdirSync,rmSync} from 'node:fs'
+import {join,basename} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {git,gitEnv,remote,readRevision,editable} from './project.mjs'
 
 const lane='refs/heads/law-local', upstream='refs/remotes/github/base'
 const zero='0'.repeat(40)
 const locks=new Set()
+export const isLocal=p=>typeof p?.repo==='string'&&/^local\.invalid\/[a-f0-9]{24}$/.test(p.repo)&&p.branch==='snapshot'
 export function directory(root,p){
- remote(p)
+ if(!isLocal(p))remote(p)
  return join(root,'git',createHash('sha256').update(p.repo.toLowerCase()+'\n'+p.branch).digest('hex')+'.git')
 }
 async function locked(dir,action){
@@ -39,8 +40,34 @@ async function fetchHead(dir,p,signal){
  await git(dir,['fetch','--no-tags','--no-recurse-submodules','--no-auto-maintenance',url,'refs/heads/'+p.branch],undefined,signal)
  return (await git(dir,['rev-parse','--verify','FETCH_HEAD^{commit}'])).toString().trim()
 }
+// Read only the committed object graph. Never checkout or write the operator's index.
+export async function importLocal(root,folder,signal){
+ const cwd=realpathSync(folder)
+ if(!lstatSync(join(cwd,'.git')).isDirectory())throw Error('Choose the root of a regular Git checkout without linked worktrees.')
+ const env={GIT_OPTIONAL_LOCKS:'0',GIT_NO_LAZY_FETCH:'1',GIT_ALLOW_PROTOCOL:'file'}
+ const source=async args=>(await git(cwd,['-c','core.fsmonitor=false','-c','core.untrackedCache=false',...args],undefined,signal,env)).toString()
+ const base=(await source(['rev-parse','--verify','HEAD^{commit}'])).trim()
+ const sourceRef=(await source(['rev-parse','--abbrev-ref','HEAD'])).trim()
+ if(!/^[a-f0-9]{40}$/.test(base))throw Error('Select a committed Git revision.')
+ const lines=(await source(['status','--porcelain=v1','-z','--no-renames','--ignore-submodules=all'])).split('\0').filter(Boolean)
+ const inventory={staged:lines.filter(x=>![' ','?'].includes(x[0])).length,unstaged:lines.filter(x=>![' ','?'].includes(x[1])).length,untracked:lines.filter(x=>x.startsWith('??')).length}
+ const key=createHash('sha256').update(cwd+'\n'+sourceRef).digest('hex').slice(0,24)
+ const p={repo:'local.invalid/'+key,branch:'snapshot'}
+ const dir=directory(root,p)
+ await locked(dir,async()=>{
+  mkdirSync(dir,{recursive:true})
+  if(!existsSync(join(dir,'HEAD')))await git(dir,['init','--bare','--template=','--initial-branch=law-local'])
+  await git(dir,['fetch','--no-tags','--no-recurse-submodules','--no-auto-maintenance','--no-write-fetch-head','--',cwd,base],undefined,signal,env)
+  if((await source(['rev-parse','HEAD'])).trim()!==base)throw Error('Source revision moved. Reopen the folder.')
+  await readRevision(dir,{...p,base},signal)
+  await integrate(dir,base)
+ })
+ const project=await openGit(root,p,false,signal)
+ return {...project,local:{name:basename(cwd),sourceRef,base,...inventory}}
+}
 export async function openGit(root,{repo,branch},online=false,signal){
  const p={repo,branch},dir=directory(root,p)
+ if(online&&isLocal(p))throw Error('Local imports never synchronize with GitHub.')
  return locked(dir,async()=>{
   if(online){
    mkdirSync(dir,{recursive:true})
@@ -52,6 +79,7 @@ export async function openGit(root,{repo,branch},online=false,signal){
  })
 }
 export async function publish(root,p,signal,approve){
+ if(isLocal(p))throw Error('Local imports cannot publish. Export the patch for review.')
  const dir=directory(root,p)
  return locked(dir,async()=>{
   const s=await status(dir)

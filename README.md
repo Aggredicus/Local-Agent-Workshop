@@ -8,6 +8,10 @@ The source branch and packaged preview can differ. Check the version in Help. In
 
 ### First project
 
+**Already working in Git?** In Repository, choose **Choose Git folder on this PC**. Pick a trusted checkout on a local drive. LAW keeps a private copy of committed history in your Windows profile and tests an eligible text snapshot. Staged changes, working edits and untracked files stay in your folder. The counts help you spot work the model cannot see. Reopen the same local ID for offline work. Selecting the folder again compares its current commit with your private branch. Export a patch and review it against the correct base. Local imports cannot publish.
+
+Only open repositories you trust, including their Git configuration and history. A conservative filter omits common token and private key patterns from the index and masks matching test output. It cannot detect every secret. Remove sensitive material before import. The private Git copy may retain all history, including deleted secrets. Keep exported patches, logs and backups private.
+
 Select **Check setup** in Repository. LAW checks for local models, Git, a local Linux Docker engine and the pinned test image. It does not download anything. If the image is missing, copy the displayed command and run it in PowerShell while online. Choose a local Docker Desktop context. LAW refuses remote Docker endpoints before sending project files.
 
 1. In Repository, enter a public GitHub owner/repository and branch. Outside the built-in Aggredicus scope, select **Approve repository on this PC**. Check the exact name in Windows. Approval is saved locally. Only use projects you trust.

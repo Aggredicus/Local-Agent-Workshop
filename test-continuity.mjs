@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {directory,integrate,commitVerified,openGit,publish} from './continuity.mjs'
+import {importLocal,directory,integrate,commitVerified,openGit,publish} from './continuity.mjs'
+import {hasSecret,redact} from './operator.mjs'
 import {git} from './project.mjs'
 const root=mkdtempSync(join(tmpdir(),'law-offline-'))
 try{
@@ -12,6 +13,36 @@ try{
  assert.throws(()=>directory(root,{...q,repo:'../other'}))
  mkdirSync(dir,{recursive:true})
  const env={GIT_AUTHOR_NAME:'Example',GIT_AUTHOR_EMAIL:'x@example.org',GIT_COMMITTER_NAME:'Example',GIT_COMMITTER_EMAIL:'x@example.org'}
+ const source=join(root,'local checkout')
+ mkdirSync(source)
+ const local=async(...args)=>(await git(source,args,undefined,undefined,env)).toString().trimEnd()
+ await local('init','--template=','--initial-branch=main')
+ const fake='ghp_'+'z'.repeat(32)
+ assert.ok(hasSecret(fake)&&hasSecret(fake))
+ assert.equal(redact('Failed '+fake),'Failed [redacted]')
+ writeFileSync(join(source,'main.js'),'const a=1\n')
+ writeFileSync(join(source,'notes.txt'),fake)
+ await local('add','.')
+ await local('commit','-m','sample')
+ writeFileSync(join(source,'main.js'),'staged')
+ await local('add','main.js')
+ writeFileSync(join(source,'main.js'),'working')
+ writeFileSync(join(source,'other.js'),'personal')
+ const before=await local('status','--porcelain')
+ const index=readFileSync(join(source,'.git/index'))
+ const copy=await importLocal(root,source)
+ assert.equal(copy.base,await local('rev-parse','HEAD'))
+ assert.deepEqual([copy.local.staged,copy.local.unstaged,copy.local.untracked],[1,1,1])
+ assert.deepEqual({...copy.files},{'main.js':'const a=1\n'})
+ const result=await commitVerified(root,copy,{paths:['main.js'],changes:{'main.js':'const a=2\n'},profile:'node --test'},55,AbortSignal.timeout(30000))
+ assert.equal((await openGit(root,copy)).base,result)
+ await assert.rejects(publish(root,copy),/cannot publish/)
+ await assert.rejects(openGit(root,copy,true),/never/)
+ assert.deepEqual(readFileSync(join(source,'.git/index')),index)
+ assert.equal(await local('status','--porcelain'),before)
+ assert.equal(await local('show',':main.js'),'staged')
+ assert.equal(readFileSync(join(source,'main.js'),'utf8'),'working')
+ assert.equal(readFileSync(join(source,'other.js'),'utf8'),'personal')
  const run=async(args,input)=>(await git(dir,args,input,undefined,env)).toString().trim()
  await run(['init','--bare','--template=','--initial-branch=law-local'])
  const hash=await run(['hash-object','-w','--stdin'],'const a=1\n')

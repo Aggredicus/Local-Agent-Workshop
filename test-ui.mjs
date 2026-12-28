@@ -42,7 +42,12 @@ mock.listen(17591,'127.0.0.1')
 const w=spawn(process.execPath,[join(root,'rc/server.mjs')],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
 const browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
- await wait(700)
+ for(let tries=0;;tries++){
+  if(w.exitCode!==null)throw Error('Fixture server exited during startup.')
+  if(await fetch(base,{signal:AbortSignal.timeout(1000)}).then(async r=>{await r.text();return r.ok},()=>false))break
+  if(tries>=100)throw Error('Fixture server did not become ready.')
+  await wait(150)
+ }
  const p=await browser.newPage({viewport:{width:1366,height:850}})
  p.setDefaultTimeout(30000)
  const errors=[]

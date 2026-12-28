@@ -1,13 +1,13 @@
 # Continue LAW development
 
-Next task — Add local-only Git intake and guard against sensitive files entering model prompts. Verify Windows and Linux CI on the new profile list.
+Next task — Verify the PR checks and harden restart receipts and queue controls.
 
 Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
 
-Completed — fix: omit npm test for projects without a root manifest
+Completed — feat: import committed local Git history without disturbing the checkout
 
-Paths — project.mjs, test-project.mjs, test-ui.mjs.
+Paths — operator.mjs, continuity.mjs, project.mjs, repository.mjs, server.mjs, index.html, app.js, test-continuity.mjs, test-ui.mjs, README.md.
 
-Verification — Run 19 exposed the unavailable default test profile on a cached source. Node tests pass. Browser test now checks the chosen command and the plan response before waiting for the board.
+Verification — npm test on Linux. Dirty index, worktree, untracked files, private commits, publication refusal and synthetic token omission passed. Desktop dialog requires live Windows review. Replace fixed UI test delay with server readiness.
 
 Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.

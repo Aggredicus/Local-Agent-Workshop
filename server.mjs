@@ -1,8 +1,8 @@
-import {validRepo,permitted,trustPublic,childEnv,confirmWindows} from './operator.mjs'
+import {hasSecret,redact,chooseFolder,validRepo,permitted,trustPublic,childEnv,confirmWindows} from './operator.mjs'
 import {contractFor,scopeReview,scopeWarning} from './scope.mjs'
 import {deliver,validate} from './delivery.mjs'
 import {stageRelease} from './update.mjs'
-import {openGit,commitVerified,publish} from './continuity.mjs'
+import {importLocal,isLocal,openGit,commitVerified,publish} from './continuity.mjs'
 import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runProject,checkPlan,findings} from './project.mjs'
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
@@ -143,6 +143,7 @@ async function repositoryJob(job,signal){
  const saveSummary=()=>sql('UPDATE projects SET summary=? WHERE id=?').run(JSON.stringify(summary),job.id)
  const spec={...JSON.parse(row.progress),project:JSON.parse(row.source)}
  const report=(phase,details='')=>{
+  details=redact(details)
   const entry=new Date().toISOString()+'  '+phase+'\n'+(details?details+'\n':'')
   sql("UPDATE projects SET log=substr(log||?,-48000) WHERE id=?").run(entry,job.id)
   active.phase=phase;active.partial=(active.partial+entry).slice(-48000);active.updated=Date.now()
@@ -253,11 +254,19 @@ async function projects(req,send,q){
    return send({ok:true})
   }
   if(req.url==='/project-scan'){
-   if(!permitted(q.repo))throw Error('Use Approve repository to trust this public project on this PC first.')
+   const local=q.pickFolder===true
+   if(!local&&!isLocal(q)&&!permitted(q.repo))throw Error('Use Approve repository to trust this public project on this PC first.')
    if(scanning)return send({error:'A repository scan is already running.'},409)
    scanning=true
    try{
-    if(q.managed===true){
+    if(local){
+     if(authorizing)throw Error('Finish the current confirmation first.')
+     authorizing=true
+     try{indexed=await importLocal(root,await chooseFolder(),AbortSignal.timeout(90000))}
+     catch{throw Error('Local import cancelled or unavailable. Choose a trusted Git root with a commit on a local Windows drive.')}
+     finally{authorizing=false}
+    }else if(isLocal(q)&&(!q.managed||q.online))throw Error('Use Open local Git or choose the folder again.')
+    else if(q.managed===true){
      indexed=await openGit(root,q,q.online===true,AbortSignal.timeout(110000))
     }else if(q.offline===true){
      const row=sql('SELECT data FROM offline WHERE repo=? AND branch=?').get(q.repo,q.branch)
@@ -267,12 +276,12 @@ async function projects(req,send,q){
      indexed=await scan(q,AbortSignal.timeout(120000))
      sql('INSERT OR REPLACE INTO offline VALUES(?,?,?)').run(indexed.repo,indexed.branch,JSON.stringify(indexed))
     }
-    return send({...describe(indexed),info:indexed.info,managed:!!indexed.managed,offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
+    return send({...describe(indexed),local:indexed.local,info:indexed.info,managed:!!indexed.managed,offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
    }finally{scanning=false}
   }
   if(req.url==='/project-lesson'){
    const row=sql("SELECT summary FROM projects JOIN jobs USING(id) WHERE id=? AND status IN ('Done','Failed')").get(q.id)
-   if(!row||typeof q.text!=='string'||!q.text.trim()||q.text.length>500)return send({error:'Choose a completed project and a note of 1–500 characters.'},400)
+   if(!row||typeof q.text!=='string'||!q.text.trim()||q.text.length>500||hasSecret(q.text))return send({error:'Choose a completed project and a note of 1–500 characters.'},400)
    const {repo,profile}=JSON.parse(row.summary)
    sql('INSERT OR REPLACE INTO lessons VALUES(?,?,?,?,?)').run(q.id,repo,profile,q.text.trim(),q.enabled===true?1:0)
    return send({ok:true})
@@ -281,6 +290,7 @@ async function projects(req,send,q){
   if(!p||p.repo!==q.repo||p.branch!==q.branch||p.base!==q.base)throw Error('Refresh the repository scan before queuing.')
   const {paths,profile,attempts,prompt,model,due}=q
   checkPlan(p,paths,profile,attempts)
+  if([prompt,q.criteria,q.expected,q.action].some(t=>typeof t==='string'&&hasSecret(t)))throw Error('Remove possible credentials before submitting.')
   if(typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)||!Number.isSafeInteger(due)||due>Date.now()+86400000||due<Date.now()-120000)throw Error('Check model, instructions and start time (within 24 hours).')
   if(!!p.managed!==!!q.managed||!!p.offline!==q.offline)throw Error("Refresh the selected source.")
   if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
@@ -404,7 +414,7 @@ async function work(){
  }catch(e){
   const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
   if(!signal.aborted)event(job.id,'failure',{cause:e.lawCause||failureCause(reason)})
-  finish('Failed',reason)
+  finish('Failed',redact(reason))
  }
  finally{active=null;if(job.kind==='Project')wake()}
 }
@@ -471,6 +481,7 @@ const server=http.createServer(async(req,res)=>{
   req.setEncoding('utf8')
   for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
   const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
+  if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(req.url==='/cancel'&&!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
   if(req.url==='/project-setup'){
    setupCheck??=Promise.all([projectSetup(AbortSignal.timeout(16000)),installed().then(m=>m.length,()=>null)]).finally(()=>{setupCheck=null})

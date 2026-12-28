@@ -6,7 +6,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -345,7 +345,10 @@ $('reply').onsubmit=async e=>{
 $('single').ontoggle=()=>{if(!$('single').open)forget()}
 function repoTrust(){
  const repo=$('repo').value.trim().toLowerCase()
- $('approveRepo').hidden=!repo||repo.startsWith('aggredicus/')||cache?.approved?.some(r=>r.toLowerCase()===repo)
+ const local=repo.startsWith('local.invalid/')
+ $('syncGit').disabled=$('scan').disabled=$('cached').disabled=local||$('pickFolder').disabled
+ $('single').hidden=local
+ $('approveRepo').hidden=local||!repo||repo.startsWith('aggredicus/')||cache?.approved?.some(r=>r.toLowerCase()===repo)
 }
 $('repo').addEventListener('input',repoTrust)
 $('approveRepo').onclick=async()=>{
@@ -577,13 +580,17 @@ $('scan').onclick=()=>scanBranch(false)
 $('cached').onclick=()=>scanBranch(true)
 $('localGit').onclick=()=>scanBranch(true,true)
 $('syncGit').onclick=()=>scanBranch(false,true)
-async function scanBranch(offline,managed=false){
+$('pickFolder').onclick=()=>scanBranch(true,true,true)
+async function scanBranch(offline,managed=false,pickFolder=false){
  invalidate();forget()
  const {repo,branch}=target()
- $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
+ $('pickFolder').disabled=true
+ $('scanStatus').textContent=pickFolder?'Choose a trusted local Git checkout…':offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
-  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline})
+  const result=await api('project-scan',{repo,branch,offline,managed,pickFolder,online:!offline})
   if(target().repo!==repo||target().branch!==branch)return
+  if(pickFolder){$('repo').value=result.repo;$('branch').value=result.branch}
+  const local=result.repo.startsWith('local.invalid/')
   projectIndex=result
   const total=result.files.length
   const editable=result.files.filter(f=>f.editable).length
@@ -591,24 +598,28 @@ async function scanBranch(offline,managed=false){
   $('chain').hidden=!managed
   $('runProject').textContent=managed?'Queue local commit':'Queue project'
   $('afterTask').replaceChildren(new Option('Use the displayed revision',''))
-  for(const item of cache.board.filter(x=>x.managed&&x.repo===repo&&x.branch===branch)){
+  for(const item of cache.board.filter(x=>x.managed&&x.repo===result.repo&&x.branch===result.branch)){
    const job=cache.jobs.find(j=>j.id===item.id)
    if(job&&['Planned','Queued','Running'].includes(job.status))$('afterTask').append(new Option('#'+item.id+' · '+job.title,item.id))
   }
   if(managed){
    const {ahead,behind,history,remoteBase}=result.info
    $('gitInfo').hidden=false
-   $('distance').textContent='law-local · '+ahead+' ahead · '+behind+' behind '+branch+' @ '+remoteBase.slice(0,10)+(behind?' · Diverged. Both histories preserved. Resolve via review.':'')
+   $('distance').textContent='law-local · '+ahead+' ahead · '+behind+' behind '+(local?'imported HEAD':branch)+' @ '+remoteBase.slice(0,10)+(behind?' · Diverged. Both histories preserved. Resolve via review.':'')
    $('commits').textContent=history||'No unpublished local differences.'
-   $('publishGit').hidden=!ahead
+   $('publishGit').hidden=local||!ahead
    $('publishState').textContent=''
   }
   $('resumeLaw').hidden=!result.handoff
   $('scanStatus').textContent=(managed?(offline?'Local Git · last known remote · ':'Git refreshed · '):offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
+  if(local){
+   const m=result.local
+   $('scanStatus').textContent=(m?m.name+' · '+m.sourceRef+' · Excluded working changes ('+m.staged+' staged, '+m.unstaged+' unstaged, '+m.untracked+' untracked entries). ':'')+'Private Git copy · '+result.base.slice(0,12)+' · '+total+' indexed. Local commits stay separate. Export a patch to apply after review.'
+  }
   $('pathsFilter').value='';$('profile').replaceChildren(...result.profiles.map(v=>new Option(v,v)))
   $('scopePanel').hidden=false;$('projectError').textContent=''
   showFiles();showLessons()
- }catch(e){$('scanStatus').textContent=e.message}finally{$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=false}
+ }catch(e){$('scanStatus').textContent=e.message}finally{$('pickFolder').disabled=$('localGit').disabled=false;repoTrust()}
 }
 $('runProject').onclick=()=>submitProject(false)
 $('planTask').onclick=()=>submitProject(true)
