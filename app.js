@@ -499,7 +499,7 @@ async function scanBranch(offline,managed=false){
  const {repo,branch}=target()
  $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
-  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline})
+  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline});const total=result.files.length;const editable=result.files.filter(f=>f.editable).length;$('fileSummary').textContent=total+' indexed · '+editable+' editable · '+(total-editable)+' read-only'
   if(target().repo!==repo||target().branch!==branch)return
   projectIndex=result
   $('chain').hidden=!managed

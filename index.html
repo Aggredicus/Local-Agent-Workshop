@@ -97,7 +97,7 @@
 <h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
 <p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>
 <button id="resumeLaw" hidden>Load committed handoff into task</button><p id="scanStatus" role="status"></p>
-<div id="scopePanel" hidden>
+<div id="scopePanel" hidden><p id="fileSummary" aria-live="polite"></p>
 <label id="chain" hidden>Start from a preceding local task<select id="afterTask"></select></label>
 <label>Filter paths and symbols<input type="search" id="pathsFilter" placeholder="Search source, functions and tests"></label>
 <div id="fileList"></div><p id="targetCount"></p>
