@@ -427,6 +427,8 @@ $('pause').onclick=async()=>{
 function updateState(state){
  const {jobs,free,available,live,sizes}=state
  const unchanged=cache?.revision===state.revision
+ if(cache?.technique!==state.technique)$('useTrial').checked=false
+ $('trialLabel').hidden=!state.technique
  cache=state
  $('pause').hidden=false
  $('pause').textContent=state.paused?'Resume queue':'Pause queue'
@@ -495,7 +497,11 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()}
 
 let projectIndex=null,targets=new Set(),projectBusy=false
 function invalidate(){
- $('createPath').value=''
+ if(projectIndex?.repo==='sample.invalid/repair'){
+  if($('objective').value==='Fix formatCount in format.mjs. Use the singular for one and plural for other counts.')$('objective').value=''
+  if($('criteria').value==='One displays as 1 item.\nZero and three still display as 0 items and 3 items.')$('criteria').value=''
+ }
+ $('createPath').value='';$('useTrial').checked=false
  projectIndex=null;$('gitInfo').hidden=true;$('resumeLaw').hidden=true;targets.clear();$('scopePanel').hidden=true
  $('scanStatus').textContent='';$('useNotes').checked=false
 }
@@ -665,7 +671,7 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,versions:projectIndex.lessons.filter(l=>l.profile===profile).slice(0,3).map(l=>[l.id,l.version]),due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,experiment:$('useTrial').checked?cache.technique:0,lessons:$('useNotes').checked,versions:projectIndex.lessons.filter(l=>l.profile===profile).slice(0,3).map(l=>[l.id,l.version]),due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }

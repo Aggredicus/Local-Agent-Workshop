@@ -64,7 +64,7 @@ export function sourcePath(path){
  return typeof path==='string'&&path.length<220&&/^[a-zA-Z0-9_][\w./ @+-]*\.(?:js|jsx|ts|tsx|mjs|cjs|py|html|css|md|json|txt|vue|svelte|rs|go|java|toml|yaml|yml|sql|sh|ps1|svg|xml|scss|astro|c|cpp|h|rb)$/i.test(path)&&!path.split('/').some(part=>!part||part.startsWith('.')||/[ .]$/.test(part)||/^(?:node_modules|vendor|dist|build|target|coverage|cache|nul|aux|con|prn|com\d|lpt\d)(?:\.|$)/i.test(part))&&!/(?:secret|credential|private.key|password|token\.json|\.min\.|lock\.json)/i.test(path)
 }
 export function editable(path){
- return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|evidence\.mjs|operator\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
+ return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|evidence\.mjs|trials\.mjs|operator\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
 }
 function symbols(text){
  return [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:def|function|class|const|interface|type|enum|fn|func)\s+(\w+)/gm)].slice(0,30).map(m=>m[1])
@@ -217,7 +217,7 @@ export async function projectSetup(signal){
  return {git:await gitCheck,engine,prepared,problem,image}
 }
 export async function testProject(files,profile,signal){
- const argv=commands[profiles.indexOf(profile)]
+ const argv=profile==='protected node test'?['node','--test','law-holdout.test.mjs']:commands[profiles.indexOf(profile)]
  if(!argv||Object.keys(files).some(x=>!sourcePath(x)))throw Error('Unsupported test input.')
  const name='law-check-'+randomUUID()
  const host=await dockerHost(signal)
@@ -415,7 +415,7 @@ export async function runProject(spec,{report,checkpoint,generate=propose,test=t
   const start=Date.now()
   let stats={}
   try{
-   const requirements=[prompt,action?'Browser check: On '+action.file+' click #'+action.control+' to change #'+action.result+' to '+action.expected:'',...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
+   const requirements=[prompt,spec.guidance?'Reviewed technique: '+spec.guidance:'',action?'Browser check: On '+action.file+' click #'+action.control+' to change #'+action.result+' to '+action.expected:'',...(spec.contract?.criteria||[]).filter(c=>!prompt.includes(c.text)).map(c=>'Acceptance '+c.id+': '+c.text),spec.all?'Change every approved path.':'',spec.expected?'Required literal: '+spec.expected:'',...(spec.lessons||[]).map(l=>'Previously reviewed guidance: '+l.text)].filter(Boolean).join('\n')
    const edits=await generate({project:{...project,files},paths,prompt:requirements,model,feedback,signal,ollama,metrics:m=>{stats=m}})
    signal.throwIfAborted()
    const candidate=revise(files,paths,edits,spec.create)

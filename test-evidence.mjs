@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {sample,evidenceStore} from './evidence.mjs'
-import {digest,runProject} from './project.mjs'
+import {digest,runProject,testProject} from './project.mjs'
 import {contractFor} from './scope.mjs'
 
 const db=new DatabaseSync(':memory:')
@@ -44,4 +44,10 @@ assert.equal(store.lessons(project).length,0)
 db.exec("UPDATE jobs SET prompt='different' WHERE id=2")
 assert.ok(!store.decision(2).decision)
 db.close()
+if(process.argv.includes('--docker')){
+ const independent={'law-holdout.test.mjs':"import assert from 'node:assert/strict'\nimport {formatCount} from './format.mjs'\nassert.equal(formatCount(1),'1 item')\nassert.equal(formatCount(51),'51 items')\n"}
+ const check=files=>testProject({...files,...independent},'protected node test',AbortSignal.timeout(120000))
+ assert.equal((await check(project.files)).passed,false)
+ assert.equal((await check({...project.files,...saved.changes})).passed,true)
+}
 console.log('Practice repair, review binding, manual edits, history exclusion and lesson expiry passed')

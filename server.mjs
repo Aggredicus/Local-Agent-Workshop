@@ -7,6 +7,7 @@ import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runPr
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
+import {trialGuidance,activeRules} from './trials.mjs'
 import {sample,evidenceStore} from './evidence.mjs'
 import {choose} from './router.mjs'
 import http from 'node:http'
@@ -123,6 +124,7 @@ function priorTurns(id){
 db.exec("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,source TEXT,progress TEXT,summary TEXT,log TEXT DEFAULT '',deadline INTEGER DEFAULT 0,awake INTEGER DEFAULT 0)")
 db.exec("CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY,repo TEXT,profile TEXT,note TEXT,enabled INTEGER)")
 const reviews=evidenceStore(db)
+activeRules(db)
 db.exec('CREATE TABLE IF NOT EXISTS controls(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL);INSERT OR IGNORE INTO controls VALUES(1,0)')
 const paused=()=>!!sql('SELECT paused FROM controls WHERE id=1').get().paused
 let indexed,scanning=false,awakeProcess,power='off'
@@ -210,6 +212,13 @@ async function repositoryJob(job,signal){
  }
  if(summary.modelDigest&&job.identity!==summary.modelDigest)throw Error('Model revision changed. Replan before continuing.')
  if(!summary.modelDigest&&job.identity){summary.modelDigest=job.identity;saveSummary()}
+ if(summary.experiment&&spec.guidance===undefined){
+  if(summary.experiment!==activeRules(db).seq)throw Error('The approved technique changed. Replan this task.')
+  spec.guidance=trialGuidance(db,job.identity,spec.profile)
+  if(!spec.guidance)throw Error('The approved technique requires its evaluated model and test profile.')
+  report('Using reviewed prompt revision '+summary.experiment)
+  checkpoint(spec)
+ }
  if(!spec.baseline&&spec.lessons?.length){
   const current=reviews.lessons(spec.project)
   if(!spec.lessons.every(l=>current.some(n=>n.id===l.id&&n.version===l.version&&n.text===l.text)))throw Error('Guidance changed or expired. Reopen the project and confirm the current lessons.')
@@ -318,7 +327,9 @@ async function projects(req,send,q){
   contract.action=parseAction(q.action)
   if(contract.action&&!Object.hasOwn(p.files,contract.action.file))throw Error('Select an indexed HTML page for the browser action.')
   Object.assign(contract,{create,objective:digest(prompt),required:q.expected,all:q.all===true})
-  const data={paths,profile,attempts,create,lessons,all:q.all===true,expected:q.expected,contract}
+  const experiment=q.experiment||0
+  if(experiment&&(experiment!==activeRules(db).seq||profile!=='node --test'||model==='auto'||!trialGuidance(db,(await installed()).find(m=>m.name===model)?.digest,profile)))throw Error('Select the evaluated model and node --test, or disable the trial technique.')
+  const data={paths,profile,attempts,create,experiment,lessons,all:q.all===true,expected:q.expected,contract}
   const after=q.after||null
   if(after){
    const prior=sql("SELECT summary FROM projects WHERE id=?").get(after)
@@ -465,7 +476,8 @@ const server=http.createServer(async(req,res)=>{
      row.eligible=!!(!row.action&&row.managed&&row.repo==='Aggredicus/Local-Agent-Workshop'&&row.branch==='law-next'&&!row.predecessor&&!row.lessons&&row.profile==='npm test'&&row.expected?.trim().length>=4&&row.expected.length<=120&&paths.length&&paths.every(path=>['index.html','app.js','workshop.css'].includes(path)))
      delete row.action;delete row.paths;delete row.profile;delete row.expected;delete row.lessons
     }
-    return send({revision,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+    const technique=activeRules(db)
+    return send({revision,technique:technique.keys.length?technique.seq:0,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
