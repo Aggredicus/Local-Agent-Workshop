@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.2.0-rc.1    Windows release candidate
+LOCAL AGENT WORKSHOP    0.3.0-rc.1    Windows release candidate
 
 Start here
 
@@ -42,3 +42,6 @@ the task status before retrying. For startup failures, see
 
 Source and issue tracker
 https://github.com/Aggredicus/Local-Agent-Workshop/tree/law-next
+
+
+For offline development read GitHub delivery and offline continuation in README.md. Scan a branch before going offline. Project tests require Git, Docker Desktop and the pinned Linux image.

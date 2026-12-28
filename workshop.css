@@ -150,3 +150,11 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #tail{padding:6px 10px;min-height:32px;margin-top:9px}
 .studio #toast{pointer-events:none}
 @media(max-width:510px){.studio footer .row{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.studio footer button{min-height:34px;font-size:12px;padding:5px}#replyModel{width:100%}}
+#fileList{max-height:320px;overflow:auto;border:1px solid var(--line);padding:8px 14px;border-radius:10px;background:var(--bg)}
+.tick{display:flex;align-items:flex-start;gap:12px;cursor:pointer;color:var(--ink);overflow-wrap:anywhere}
+.tick input{width:17px;min-width:17px;margin:3px 0 0;accent-color:var(--accent)}
+.tick small{display:block}#fileList label{margin:0;padding:10px 0;border-bottom:1px solid var(--line)}
+#fileList label:has(:disabled){color:var(--muted);cursor:default}
+#scanStatus,#targetCount,#projectError,#runSummary{overflow-wrap:anywhere}
+#projectError{color:#ffb497}#profile{display:block;margin-top:6px;width:100%}#priorNotes{font-size:14px;color:var(--muted)}
+#runLog{background:var(--bg);padding:10px}#reportFile{margin-top:14px}

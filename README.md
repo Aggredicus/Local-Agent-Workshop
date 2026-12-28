@@ -2,7 +2,17 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
-## Windows release candidate 0.2.0-rc.1
+## GitHub delivery and offline continuation
+
+[Actions](https://github.com/Aggredicus/Local-Agent-Workshop/actions/workflows/delivery.yml) tests pushes to law-next and main and pull requests targeting them. Windows builds the ZIP after Chrome checks. Linux verifies the project runner. A passing main build publishes a commit-specific [preview](https://github.com/Aggredicus/Local-Agent-Workshop/releases) with SHA-256. Download both files from the same release and compare Get-FileHash with the checksum before extracting into a new folder. Keep the prior folder for rollback. Stop the prior worker after its queue drains. Published previews do not silently replace running software. Checksums detect corruption and are not publisher signatures.
+
+1. While connected, install Git, Docker Desktop in Linux mode and the local models you want. Run **docker pull node@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63** once. Start Docker and Ollama before leaving the PC unattended.
+2. In Repository choose Scan branch to cache the latest eligible snapshot for that repository and branch. Open offline snapshot reuses it without contacting GitHub. Load committed handoff into task reads the first 5,000 characters of LAW-HANDOFF.md when present. Review the text before queuing. The enclosing revision identifies its base. Offline mode cannot detect a newer remote commit.
+3. Select one to six existing targets and a test profile. The scan maps up to 2,000 eligible UTF-8 sources totaling 12 MiB, skips binary and restricted paths and ranks snippets for a limited context window. Some dependencies, configuration and assets can be absent. Only trusted repositories should run. The selected command executes repository code in an unprivileged, network-disabled container without host mounts. No packages are installed. npm test relies on the project's exit code. A green result covers only the selected checks.
+4. Set one to four attempts, optional required text and a start time up to 24 hours ahead. Each project has a two-hour deadline from first execution. Keep the worker running. Optional stay-awake requests do not prevent shutdown or a forced sleep. Review the patch and report against the pinned revision. Approved notes are opt-in by repository and test profile. Logs, source and notes remain in local SQLite in plain text.
+5. In Models choose a preferred installed model per role. Auto still accounts for memory and recent failures. Manual selection takes priority. The interface uses text inputs. See [recovery decisions](Legacy-review.md) and [the next task](LAW-HANDOFF.md).
+
+## Windows release candidate 0.3.0-rc.1
 
 For a prebuilt ZIP, extract all files and read [START-HERE.txt](START-HERE.txt). This is a local, single-user preview for Windows and Chrome. No installers, cloud accounts or model weights are bundled. Use a trusted Windows account. The local worker does not authenticate other local processes.
 

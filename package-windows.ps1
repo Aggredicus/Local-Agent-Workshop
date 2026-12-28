@@ -3,9 +3,9 @@ $ErrorActionPreference='Stop'
 $version=(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Raw | ConvertFrom-Json).version
 $name="Local-Agent-Workshop-$version-windows"
 $files=@(
- 'Local Agent Workshop.cmd','launch.mjs','package.json','server.mjs','router.mjs','repository.mjs',
+ 'project.mjs','awake.ps1','Local Agent Workshop.cmd','launch.mjs','package.json','server.mjs','router.mjs','repository.mjs',
  'app.js','icons.js','index.html','workshop.css','mark.svg','studio.html','studio.js','Three-LICENSE.txt',
- 'README.md','START-HERE.txt','Development-checklist.md','Sample-table.glb','Resume model downloads.cmd','download-models.mjs'
+ 'Legacy-review.md','LAW-HANDOFF.md','README.md','START-HERE.txt','Development-checklist.md','Sample-table.glb','Resume model downloads.cmd','download-models.mjs'
 )
 $paths=foreach($f in $files){(Get-Item -LiteralPath (Join-Path $PSScriptRoot $f)).FullName}
 [void](New-Item -ItemType Directory -Force -Path $Destination)
