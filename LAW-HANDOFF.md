@@ -1,13 +1,13 @@
 # Continue LAW development
 
-Next task — Finish opt-in status and cancellation supervision. Keep it separate from the loopback worker and verify revocation.
+Next task — Qualify the desktop preview with exact revision CI, audit performance and recovery, and document outstanding release gates.
 
 Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
 
-Completed — feat: back up private history and restore into a fresh paused profile
+Completed — feat: supervise one task through an opt-in private HTTPS monitor
 
-Paths — maintenance.mjs, test-maintenance.mjs, project.mjs, package-windows.ps1, package.json, README.md, START-HERE.txt.
+Paths — phone.mjs, phone.html, phone.css, phone.js, test-phone.mjs, server.mjs, launch.mjs, project.mjs, package-windows.ps1, package.json, test-ui.mjs, README.md.
 
-Verification — npm test passed with synthetic WAL data, Git refs, unchanged original, tamper rejection, paused restore and temporary Ed25519 test pair. Preview ZIP is unsigned. No operator data or publisher key used.
+Verification — npm test covered transient pairing, redaction, duplicate cancellation, expiration, revocation and a disallowed origin. No network listener was started outside the disposable worker tests. Live TLS and Android remain unverified.
 
 Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.

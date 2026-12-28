@@ -7,6 +7,7 @@ import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runPr
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
+import {supervise} from './phone.mjs'
 import {trialGuidance,activeRules} from './trials.mjs'
 import {sample,evidenceStore} from './evidence.mjs'
 import {choose} from './router.mjs'
@@ -510,6 +511,13 @@ const server=http.createServer(async(req,res)=>{
   const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(req.url==='/cancel'&&!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
+  if(req.url==='/supervise'){
+   try{
+    const response=supervise(db,JSON.parse(body),task=>{if(active?.id===task)active.controller.abort()})
+    if(response.stopped)wake()
+    return send(response)
+   }catch{return send({},403)}
+  }
   if(req.url==='/pause'){
    const {pause}=JSON.parse(body)
    if(typeof pause!=='boolean')return send({error:'Choose pause or resume.'},400)

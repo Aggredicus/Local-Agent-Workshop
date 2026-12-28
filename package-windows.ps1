@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $version=(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package.json') -Raw | ConvertFrom-Json).version
 $name="Local-Agent-Workshop-$version-windows"
 $files=@(
- 'arm.mjs','LAW Overnight.cmd','operator.mjs','evidence.mjs','trials.mjs','maintenance.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','Local Agent Workshop.cmd','launch.mjs','package.json','server.mjs','router.mjs','repository.mjs',
+ 'arm.mjs','LAW Overnight.cmd','operator.mjs','evidence.mjs','trials.mjs','phone.mjs','phone.html','phone.css','phone.js','maintenance.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','Local Agent Workshop.cmd','launch.mjs','package.json','server.mjs','router.mjs','repository.mjs',
  'app.js','icons.js','index.html','workshop.css','mark.svg','studio.html','studio.js','Three-LICENSE.txt',
  'Legacy-review.md','LAW-HANDOFF.md','README.md','START-HERE.txt','Development-checklist.md','Sample-table.glb','Resume model downloads.cmd','download-models.mjs'
 )

@@ -166,3 +166,11 @@ Stop the worker, confirm no Git or installation activity remains and use the off
 Restore verifies the manifest and SQLite integrity and writes to an unused folder only. Check the returned result before using it. The restored queue is paused, queued delivery approvals are cancelled and extra repository approvals are cleared. Keep your original ForgeDesk folder. With the worker stopped, rename it for safekeeping before placing a verified restore at %LOCALAPPDATA%\ForgeDesk. Review the backlog before resuming. A manifest detects corruption and does not authenticate a backup from another person.
 
 Current previews carry a checksum only. If a publisher supplies an Ed25519 signature, verify the unmodified ZIP with a trusted copy of maintenance.mjs from a separate installation. Run `node maintenance.mjs verify-release package.zip package.zip.sig publisher.pem` with a detached binary signature and an independently trusted PEM public key. Never accept a verification key solely from the package being verified. No private signing key belongs in this app or the test environment.
+
+## Optional private phone monitor
+
+The desktop and Ollama stay on loopback. No phone service starts automatically. This preview permits status and cancellation for one existing, non-delivery task. It cannot submit work, see source or approve a release. The pairing code is a temporary bearer credential. Use a private network and never share it.
+
+From an interactive PowerShell window on the desktop, run `node phone.mjs 42 192.168.1.5 certificate.pem private-key.pem` with your task number, private LAN IPv4 address and paths to a TLS certificate and key from protected storage outside the application. The certificate must match that IP and be trusted on the phone. Restrict incoming port 17462 to the intended device. Never forward ports or bypass a certificate warning. Use the displayed HTTPS address and enter the code. It expires after 15 minutes. A cancellation cannot reverse completed work.
+
+Ctrl+C revokes the grant and closes the adapter. To revoke a device separately, run `node phone.mjs revoke DEVICE_ID`. Keep the desktop and phone clocks synchronized. Requests older than 30 seconds and duplicate requests are rejected. The browser keeps the code in memory only. Clear the phone when finished. This feature needs a live device test before use with important work.
