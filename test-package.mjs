@@ -11,6 +11,8 @@ import {childEnv} from './operator.mjs'
 const dir=resolve(process.argv[2])
 const expected=JSON.parse(readFileSync(new URL('package.json',import.meta.url))).version
 const files=readdirSync(dir)
+for(const f of ['Browser.Dockerfile','Browser.Dockerfile.dockerignore','package-lock.json','test-behavior.mjs','maintenance.mjs','trials.mjs','phone.html','phone.css','phone.js'])assert.ok(files.includes(f),f)
+assert.equal(JSON.parse(readFileSync(join(dir,'package-lock.json'))).packages[''].version,expected)
 assert.ok(files.includes('Three-LICENSE.txt')&&files.includes('Local Agent Workshop.cmd'))
 assert.ok(!files.some(f=>/^(?:\.|node_modules)|\.(?:db|sqlite|log|gguf|patch)$|^LAW-task-/i.test(f)))
 for(const file of files)assert.deepEqual(readFileSync(join(dir,file)),readFileSync(new URL(file,import.meta.url)),file)
@@ -35,6 +37,7 @@ async function verify(existing){
   }
   const state=await (await get('state')).json()
   if(existing){
+   assert.equal(state.paused,true)
    assert.equal(state.jobs.length,1)
    const saved=await (await get('job/71')).json()
    assert.equal(saved.prompt,'Previous session')
@@ -56,6 +59,7 @@ try{
  await verify(false)
  const db=new DatabaseSync(join(user,'ForgeDesk','jobs.sqlite'))
  try{
+  db.exec('UPDATE controls SET paused=1')
   db.prepare('INSERT INTO jobs(id,kind,model,prompt,pkg,due,status,result) VALUES(?,?,?,?,?,?,?,?)').run(71,'Ask','example:local','Previous session','',1,'Done','Keep my notes ✓')
   db.prepare('INSERT INTO defaults(role,model) VALUES(?,?)').run('coding','example:local')
  }finally{db.close()}

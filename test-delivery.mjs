@@ -93,14 +93,14 @@ await assert.rejects(cycle({releaseFail:true}),/Release checks failed/)
 const dest=mkdtempSync(join(tmpdir(),'law-rollback-')),stage=join(dest,'stage')
 try{
  mkdirSync(stage)
- for(const f of ['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']){
+ for(const f of ['app.js','index.html','workshop.css','package.json','package-lock.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']){
   writeFileSync(join(dest,f),'old');writeFileSync(join(stage,f),'new')
  }
  await assert.rejects(replaceFiles(dest,stage,async()=>{assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'new');throw Error('Startup failed')}),/Startup failed/)
  assert.equal(readFileSync(join(dest,'app.js'),'utf8'),'old')
  const second=join(stage,'second')
  mkdirSync(second)
- for(const f of ['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json'])writeFileSync(join(second,f),'candidate')
+ for(const f of ['app.js','index.html','workshop.css','package.json','package-lock.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json'])writeFileSync(join(second,f),'candidate')
  await assert.rejects(replaceFiles(dest,second,async()=>{
   writeFileSync(join(dest,'app.js'),'operator edit')
   throw Error('Startup failed')
@@ -118,7 +118,7 @@ try{
  const pending=join(dest,'updates','release-fixture')
  mkdirSync(join(pending,'prior'),{recursive:true})
  const full={}
- for(const f of ['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']){
+ for(const f of ['app.js','index.html','workshop.css','package.json','package-lock.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']){
   writeFileSync(join(pending,'prior',f),'old')
   full[f]={prior:digest('old'),next:digest('candidate')}
  }

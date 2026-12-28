@@ -2,7 +2,18 @@
 
 **Goal** — Finish a GitHub issue from local files and Ollama after Codex becomes unavailable. Preserve the user’s changes, demonstrate correctness and leave a patch for review. GitHub credentials, the inference engine and the task record must work independently of this conversation.
 
-**Current boundary** — Trusted public GitHub repositories. Other owners require explicit approval on this PC. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
+**Current boundary** — Trusted local Git folders and trusted public GitHub repositories. Other owners require explicit approval on this PC. LAW uses filtered source for generation. Managed Git mode checkpoints passing edits locally. Publishing requires an explicit decision and a configured Git identity with access. No private checkout or access to Codex history. Open items below include partially implemented features.
+
+## Candidate verification
+
+Track scope, evidence, isolation, selection, recovery and release checks in [ENGINEERING-PLAN.md](ENGINEERING-PLAN.md). A box below represents the full described test. Partial implementations stay open until their on-device checks are recorded.
+
+- [x] Separate checked proposals and reviewed outcomes. Cover manual corrections, changed evidence and outdated notes.
+- [x] Import committed history from a dirty Git folder and leave the original index, files and unpublished work alone in a disposable fixture.
+- [x] Persist a pause and reload worker history twice with no live service.
+- [x] Verify copied private data and preserve edits during interrupted update recovery with disposable files.
+- [ ] Run the paired evaluation on independent, operator-approved cases with a real model. Keep the current rules unless the results meet the stated thresholds.
+- [ ] Exercise optional HTTPS monitoring on Android with a trusted certificate and verify that revocation takes effect.
 
 ## Overnight delivery
 

@@ -4,7 +4,7 @@ Local Agent Workshop runs a private task queue on a Windows PC. Ask questions, r
 
 **[Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) · [Setup and recovery](START-HERE.txt) · [Development checklist](Development-checklist.md)**
 
-The source branch and packaged preview can differ. Check the version in Help. Install Node.js, Google Chrome and Ollama separately. Repository work also requires Git. Multi-file test runs require Docker Desktop in Linux mode. Keep history private on a trusted Windows account.
+The current candidate is for testing. [Review the implementation plan and open checks](ENGINEERING-PLAN.md). The source branch and packaged preview can differ. Check the version in Help. Install Node.js, Google Chrome and Ollama separately. Repository work also requires Git. Multi-file test runs require Docker Desktop in Linux mode. Keep history private on a trusted Windows account.
 
 ### First project
 
@@ -39,7 +39,7 @@ The updater checks the public ZIP against its GitHub digest and checks every rep
 
 ## Optional static browser verification
 
-Before disconnecting, review Browser.Dockerfile and the lockfile in this source checkout. Build a local image with `docker build -f Browser.Dockerfile -t law-action:1 .` using a clean checkout containing no secrets. The preparation step downloads Chromium and its dependencies. Run `node test-behavior.mjs --docker` to check it. In Repository, add an action such as `index.html | archive | result | Archived`. Use plain element IDs. The page must expose the new text after a real click, with no horizontal overflow at 390 or 1366 pixels. The worker tests the original first, pins the image ID and repeats on the candidate. Browser checks run in a separate disposable container without a network or host mounts. No model-supplied command is accepted. Use trusted static sites only. Servers, live APIs, external fonts and binary resources are outside this profile. This verifies one interaction. Review all remaining criteria yourself.
+Before disconnecting, review Browser.Dockerfile and the lockfile in the extracted preview or a clean source checkout. Build a local image with `docker build -f Browser.Dockerfile -t law-action:1 .` from the same directory, with no secrets present. The preparation step downloads Chromium and its dependencies. Run `node test-behavior.mjs --docker` to check it. In Repository, add an action such as `index.html | archive | result | Archived`. Use plain element IDs. The page must expose the new text after a real click, with no horizontal overflow at 390 or 1366 pixels. The worker tests the original first, pins the image ID and repeats on the candidate. Browser checks run in a separate disposable container without a network or host mounts. No model-supplied command is accepted. Use trusted static sites only. Servers, live APIs, external fonts and binary resources are outside this profile. This verifies one interaction. Review all remaining criteria yourself.
 
 ## Work without internet
 
@@ -65,7 +65,7 @@ Git data is stored under %LOCALAPPDATA%\ForgeDesk\git in a separate bare reposit
 4. Set one to four attempts, optional required text and a start time up to 24 hours ahead. Each project has a two-hour deadline from first execution. Keep the worker running. Optional stay-awake requests do not prevent shutdown or a forced sleep. Review the patch and report against the pinned revision. Approved notes are opt-in by repository and test profile. Logs, source and notes remain in local SQLite in plain text.
 5. In Models choose a preferred installed model per role. Auto still accounts for memory and recent failures. Manual selection takes priority. The interface uses text inputs. See [recovery decisions](Legacy-review.md) and [the next task](LAW-HANDOFF.md).
 
-## Windows release candidate 0.5.0-rc.2
+## Windows release candidate 0.5.0-rc.3
 
 For a prebuilt ZIP, extract all files and read [START-HERE.txt](START-HERE.txt). This is a local, single-user preview for Windows and Chrome. No installers, cloud accounts or model weights are bundled. Use a trusted Windows account. The local worker does not authenticate other local processes.
 

@@ -10,7 +10,7 @@ import {directory} from './continuity.mjs'
 import {git} from './project.mjs'
 
 const here=dirname(fileURLToPath(import.meta.url))
-const changed=['app.js','index.html','workshop.css','package.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']
+const changed=['app.js','index.html','workshop.css','package.json','package-lock.json','README.md','START-HERE.txt','LAW-HANDOFF.md','regressions.json']
 const hash=data=>createHash('sha256').update(data).digest('hex')
 const canonical=data=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(data).replaceAll('\r\n','\n')
 const root=join(process.env.LOCALAPPDATA||'.','ForgeDesk')
