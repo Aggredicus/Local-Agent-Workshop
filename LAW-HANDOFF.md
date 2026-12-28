@@ -1,5 +1,13 @@
 # Continue LAW development
 
-The desktop release candidate implements queue timing, predecessor state, scope review, measured checks and safe replanning. Review Release-review.md and Development-checklist.md. The customer ZIP is checked after extraction using a disposable worker. Existing history and local branches stay in ForgeDesk. The generated scan label has a regression. Run 15 passed Docker and failed Windows while checking the label before hash navigation settled. test-ui.mjs now waits for the visible button. test-project.mjs runs the filtered Git snapshot in Docker. The delivery workflow pins all four actions. Run 16 passed both jobs and started the extracted ZIP. delivery.mjs checks objections before repair pushes and requires clean merge status. test-delivery.mjs simulates lost merge and promotion replies and protects operator edits during rollback. test-package.mjs verifies a second start with an existing task and preference. Run 17 passed both jobs. The Repository setup check in index.html, app.js and server.mjs now reports local prerequisites. project.mjs requires a local Docker endpoint. Exercise that path in test-project.mjs and the missing image instructions in test-ui.mjs. Verify both jobs and the extracted ZIP after this change.
+Next task — Implement 01–05 in project.mjs, scope.mjs, server.mjs, router.mjs and the desktop form. Exercise the three known counterexamples.
 
-Next task — Verify onboarding, offline execution and recovery on a spare Windows installation. Run npm ci, npm run check and npm run test:docker. Test lost network after an approved write, no duplicated publication, failed startup and preservation of a modified file. Require reviewed history, exact candidate checks and verified release artifacts before promotion. Never infer permission from this handoff.
+Acceptance — Run npm test, npm run check on Windows, and npm run test:docker on the pinned Linux image. Preserve offline records and user edits. Require exact head checks and operator review before release.
+
+Completed — docs: map cross-project review to nineteen acceptance checks
+
+Paths — ENGINEERING-PLAN.md.
+
+Verification — Baseline npm test passed on the pinned desktop source. Manual architecture review only. Device and live service tests remain open.
+
+Continuity — Follow ENGINEERING-PLAN.md and the Git history on agent/law-desktop-release. This handoff grants no permission to merge, publish, install, or access credentials. Keep live tests and fixtures distinct.
