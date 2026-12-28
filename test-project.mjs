@@ -1,3 +1,5 @@
+import {scopeReview,scopeWarning} from './scope.mjs'
+import {propose} from './project.mjs'
 import assert from 'node:assert/strict'
 import {runProject,checkPlan,revise,sourcePath,editable,context,testProject} from './project.mjs'
 const files={'a.mjs':'export const a = 1\n','b.mjs':'export const b = 2\n','test.mjs':"import {a} from './a.mjs';import {b} from './b.mjs';import assert from 'node:assert/strict';assert.equal(a+b,3)\n"}
@@ -28,6 +30,32 @@ assert.ok(log.includes('Attempt 1 failed')&&log.includes('Attempt 2 passed'))
 assert.equal(await runProject(snapshot,{...run,generate:()=>assert.fail('Checkpoint should retest only')}),patch)
 await assert.rejects(runProject({...spec(),attempts:1},{...run,generate:async()=>[one]}),/budget exhausted/)
 await assert.rejects(runProject(spec(),{...run,signal:AbortSignal.abort()}),/aborted/i)
+const task='Use app.js and workshop.css to show predecessor status on queued cards.\nCompleted — README.md'
+const wrong=['README.md','app.js']
+const scope=scopeReview(task,['README.md','app.js','workshop.css'],wrong)
+assert.deepEqual(scope.named,['app.js','workshop.css'])
+assert.match(scopeWarning(scope,true),/workshop\.css.*README\.md/)
+assert.equal(scopeWarning(scopeReview(task,scope.named,scope.named),true),'')
+let tests=0
+await assert.rejects(runProject({...spec(),all:true,attempts:1},{...run,generate:async()=>[one],test:async()=>{tests++;return {passed:true,log:'ok'}}}),/Still unchanged: b.mjs/)
+assert.equal(tests,1,'No container spin-up for a known scope failure')
+assert.equal(snapshot.evidence.at(-1).status,'rejected')
+assert.throws(()=>revise(files,paths,[{...one,before:'no-such-anchor'}]),/No match/)
+const savedFetch=globalThis.fetch
+try{
+ let body
+ const request={project,paths,prompt:'Change constants',model:'gpt-oss:120b',feedback:'',ollama:'http://localhost/'}
+ globalThis.fetch=async(_,opts)=>{
+  body=JSON.parse(opts.body)
+  return new Response(JSON.stringify({message:{content:JSON.stringify({edits:[one]})},done:true}))
+ }
+ assert.deepEqual(await propose(request),[one])
+ assert.equal(body.think,'low')
+ globalThis.fetch=async()=>Response.json({done:true,done_reason:'length'})
+ await assert.rejects(propose(request),/Output limit/)
+ globalThis.fetch=async()=>Response.json({message:{content:'{}'}})
+ await assert.rejects(propose(request),/Incomplete/)
+}finally{globalThis.fetch=savedFetch}
 if(live){
  const res=await testProject({'test.py':'import unittest\nclass Check(unittest.TestCase):\n def test_number(self): self.assertEqual(2+2,4)\n'},'python3 -m unittest discover',run.signal)
  assert.equal(res.passed,true)
