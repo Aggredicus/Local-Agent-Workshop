@@ -1,3 +1,4 @@
+import {proofFor} from './project.mjs'
 import {DatabaseSync} from 'node:sqlite'
 import {chromium} from 'playwright-core'
 import {spawn} from 'node:child_process'
@@ -14,7 +15,7 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 const base='http://127.0.0.1:17590'
 mkdirSync(join(root,'rc'))
-for(const p of ['operator.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
+for(const p of ['operator.mjs','evidence.mjs','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
 writeFileSync(join(root,'rc/server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17590').replaceAll('11434','17591').replaceAll('os.freemem()','96*2**30'))
 const names=['qwen3-coder:30b','gemma4:12b','llama3.2:3b','devstral:24b','qwen2.5-coder:7b','gpt-oss:20b']
 let offline=false
@@ -164,6 +165,13 @@ try{
  await p.click('a[href="#repository"]')
  await p.setViewportSize({width:1366,height:850})
  await p.clock.setFixedTime(new Date())
+ await p.click('#sample')
+ await p.waitForFunction(()=>document.querySelector('#targetCount').textContent.includes('format.mjs'))
+ assert.equal(await p.inputValue('#profile'),'node --test')
+ await p.fill('#objective','')
+ await p.fill('#repo',source.repo)
+ await p.fill('#branch',source.branch)
+ await p.fill('#criteria','')
  await p.click('#cached')
  await p.click('#resumeLaw')
  assert.equal(await p.inputValue('#objective'),'Resume cached work')
@@ -202,6 +210,23 @@ try{
  await p.setViewportSize({width:1366,height:850})
  await p.fill('#branch','another-branch')
  assert.equal(await p.isVisible('#fileSummary'),false)
+ // Seed a checked patch independently of the model mock and drive the local review from Chrome.
+ const reviewDb=new DatabaseSync(join(root,'ForgeDesk/jobs.sqlite'))
+ const result='diff --git a/example.js b/example.js\n--- a/example.js\n+++ b/example.js\n@@ -1 +1 @@\n-const flag=true\n+const flag=false\n'
+ const proof=proofFor({project:source,profile:'node --test',contract:record.project.contract,used:1},result)
+ const evidence=['Attempt 1','Scope and text'].map(stage=>({stage,attempt:1,status:'passed',ms:20}))
+ reviewDb.prepare('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify({proof,used:1,evidence}),planned.id)
+ reviewDb.prepare("UPDATE jobs SET status='Done',result=? WHERE id=?").run(result,planned.id)
+ reviewDb.close()
+ await p.goto(base+'/#task-'+planned.id)
+ await p.waitForSelector('#recordReview')
+ await p.selectOption('#criteriaResults select','met')
+ await p.selectOption('#edited','no')
+ await p.fill('#seconds','45')
+ p.once('dialog',d=>d.accept())
+ await p.click('#recordReview')
+ await p.waitForFunction(()=>document.querySelector('#outcome').textContent.includes('Accepted without edits'))
+ assert.ok((await api('job/'+planned.id)).project.decision.accepted)
  await p.click('#new');await p.waitForSelector('#prompt')
  await p.click('#help');await p.waitForSelector('#runtime');await p.keyboard.press('Escape')
  await p.click('#model');await p.keyboard.press('Escape')

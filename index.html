@@ -57,12 +57,18 @@
 </section>
 <section class="panel" id="runReport" hidden>
 <div class="line"><h2>Run report</h2><button id="replan">Replan project</button></div>
-<p id="outcome" role="status"></p><ol id="criteriaResults"></ol><p id="runSummary"></p><div id="checkList"></div>
+<p id="outcome" role="status"></p><ol id="criteriaResults"></ol>
+<div id="verdict" hidden>
+<p>Review the patch above. Your decision stays on this PC and does not apply or publish code.</p>
+<div class="line"><label>Manual code edits<select id="edited"><option value="">Choose…</option><option value="no">None needed</option><option value="yes">Corrections needed</option></select></label>
+<label>Review time in seconds<input type="number" id="seconds" min="1" max="86400" step="1"></label>
+<button id="recordReview">Save review</button></div></div>
+<p id="runSummary"></p><div id="checkList"></div>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
 <button id="reportFile">Export report</button>
 <div id="learn" hidden><hr><h2>Review a lesson</h2>
 <p id="finding"></p>
-<label>Guidance for future runs of this repository and test profile<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>
+<label>Guidance for matching source and profile · expires after 30 days<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>
 <div class="line"><button id="keepLesson">Approve lesson</button><button id="dropLesson">Disable</button></div>
 <p id="lessonState" role="status"></p></div></section>
 <form id="reply" hidden class="panel">
@@ -86,7 +92,7 @@
 <div id="setupResults" role="status" aria-live="polite"></div>
 <div id="prepareImage" hidden><code id="pullImage"></code><button id="copyImage">Copy command</button></div>
 </div>
-<div class="line"><button id="pickFolder" class="primary">Choose Git folder on this PC</button><small>Trusted local repository · committed files only · no publication</small></div>
+<div class="line"><button id="sample">Try a sample repair</button><button id="pickFolder" class="primary">Choose Git folder on this PC</button><small>Trusted local repository · committed files only · no publication</small></div>
 <div class="line"><label>Repository name or local ID<input id="repo" value="Aggredicus/Local-Agent-Workshop" placeholder="owner/repository" spellcheck="false"></label><label>Branch<input id="branch" value="law-next" spellcheck="false"></label></div>
 <button id="approveRepo" hidden>Approve repository on this PC</button>
 <div class="sourceChoices">

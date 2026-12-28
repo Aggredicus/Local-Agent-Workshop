@@ -345,7 +345,7 @@ $('reply').onsubmit=async e=>{
 $('single').ontoggle=()=>{if(!$('single').open)forget()}
 function repoTrust(){
  const repo=$('repo').value.trim().toLowerCase()
- const local=repo.startsWith('local.invalid/')
+ const local=repo.startsWith('local.invalid/')||repo==='sample.invalid/repair'
  $('syncGit').disabled=$('scan').disabled=$('cached').disabled=local||$('pickFolder').disabled
  $('single').hidden=local
  $('approveRepo').hidden=local||!repo||repo.startsWith('aggredicus/')||cache?.approved?.some(r=>r.toLowerCase()===repo)
@@ -555,7 +555,7 @@ function showFiles(){
 function showLessons(){
  const notes=projectIndex.lessons.filter(n=>n.profile===$('profile').value).slice(0,3)
  $('useNotes').checked=false;$('useNotes').disabled=!notes.length
- $('priorNotes').replaceChildren(...notes.map(n=>node('p','Reviewed #'+n.id+' · '+n.text)))
+ $('priorNotes').replaceChildren(...notes.map(n=>node('p','Reviewed #'+n.id+' v'+n.version+' · '+n.text)))
  if(!notes.length)$('priorNotes').textContent='No approved lessons for this profile.'
 }
 $('pathsFilter').oninput=showFiles
@@ -599,15 +599,19 @@ $('cached').onclick=()=>scanBranch(true)
 $('localGit').onclick=()=>scanBranch(true,true)
 $('syncGit').onclick=()=>scanBranch(false,true)
 $('pickFolder').onclick=()=>scanBranch(true,true,true)
-async function scanBranch(offline,managed=false,pickFolder=false){
+$('sample').onclick=()=>{
+ if($('objective').value.trim()&&!confirm('Replace your current project draft with a practice task?'))return
+ scanBranch(true,false,false,true)
+}
+async function scanBranch(offline,managed=false,pickFolder=false,sample=false){
  invalidate();forget()
  const {repo,branch}=target()
- $('pickFolder').disabled=true
+ $('sample').disabled=$('pickFolder').disabled=true
  $('scanStatus').textContent=pickFolder?'Choose a trusted local Git checkout…':offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
-  const result=await api('project-scan',{repo,branch,offline,managed,pickFolder,online:!offline})
+  const result=await api('project-scan',{repo,branch,offline,managed,pickFolder,sample,online:!offline})
   if(target().repo!==repo||target().branch!==branch)return
-  if(pickFolder){$('repo').value=result.repo;$('branch').value=result.branch}
+  if(sample||pickFolder){$('repo').value=result.repo;$('branch').value=result.branch}
   const local=result.repo.startsWith('local.invalid/')
   projectIndex=result
   const total=result.files.length
@@ -635,9 +639,18 @@ async function scanBranch(offline,managed=false,pickFolder=false){
    $('scanStatus').textContent=(m?m.name+' · '+m.sourceRef+' · Excluded working changes ('+m.staged+' staged, '+m.unstaged+' unstaged, '+m.untracked+' untracked entries). ':'')+'Private Git copy · '+result.base.slice(0,12)+' · '+total+' indexed. Local commits stay separate. Export a patch to apply after review.'
   }
   $('pathsFilter').value='';$('profile').replaceChildren(...result.profiles.map(v=>new Option(v,v)))
+  if(sample){
+   $('objective').value='Fix formatCount in format.mjs. Use the singular for one and plural for other counts.'
+   $('criteria').value='One displays as 1 item.\nZero and three still display as 0 items and 3 items.'
+   for(const id of ['expected','startProject','action'])$(id).value=''
+   $('awake').checked=$('allTargets').checked=false
+   $('attempts').value='2';$('profile').value='node --test'
+   targets.add('format.mjs')
+   $('scanStatus').textContent='Practice project · The original test fails on 1. Queue the repair, inspect the diff and record your verdict. No repository will change.'
+  }
   $('scopePanel').hidden=false;$('projectError').textContent=''
   showFiles();showLessons()
- }catch(e){$('scanStatus').textContent=e.message}finally{$('pickFolder').disabled=$('localGit').disabled=false;repoTrust()}
+ }catch(e){$('scanStatus').textContent=e.message}finally{$('sample').disabled=$('pickFolder').disabled=$('localGit').disabled=false;repoTrust()}
 }
 $('runProject').onclick=()=>submitProject(false)
 $('planTask').onclick=()=>submitProject(true)
@@ -652,7 +665,7 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,lessons:$('useNotes').checked,versions:projectIndex.lessons.filter(l=>l.profile===profile).slice(0,3).map(l=>[l.id,l.version]),due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
 }
@@ -678,7 +691,36 @@ function renderReport(j,same){
  const artifact=r.commit?'Local commit':j.status==='Done'?'Patch proposed':'No completed patch'
  const failure=r.journal?.findLast(e=>e.kind==='failure')?.data?.cause
  $('outcome').textContent=artifact+' · '+(r.proof?(r.proof.action?'Browser action and tests passed · Review remaining outcomes':'Selected checks passed · Outcome awaiting review'):failure?'Stopped · '+failure:'Outcome unverified')
- $('criteriaResults').replaceChildren(...(r.contract?.criteria||[]).map(c=>node('li',c.text)))
+ const reviewed=r.decision
+ if(reviewed)$('outcome').textContent=artifact+' · '+(reviewed.accepted?'Accepted without edits':reviewed.edited?'Manual corrections needed':'Review incomplete or missed criteria')+' · '+reviewed.seconds+' s review'
+ const pending=r.reviewKey&&!reviewed
+ $('verdict').hidden=!pending
+ if(!same||$('criteriaResults').dataset.key!==String(r.reviewKey)+'-'+j.id+'-'+!!reviewed){
+  $('criteriaResults').dataset.key=String(r.reviewKey)+'-'+j.id+'-'+!!reviewed
+  $('edited').value='';$('seconds').value=''
+  $('criteriaResults').replaceChildren(...(r.contract?.criteria||[]).map((c,i)=>{
+   const li=node('li',c.text)
+   if(reviewed)li.append(node('strong',' · '+reviewed.answers[i]))
+   if(pending){
+    const select=node('select')
+    select.setAttribute('aria-label','Criterion '+c.id+' verdict')
+    select.append(new Option('Choose verdict…',''),new Option('Met','met'),new Option('Missed','missed'),new Option('Unverified','unknown'))
+    li.append(select)
+   }
+   return li
+  }))
+ }
+ $('recordReview').onclick=async()=>{
+  const answers=Array.from($('criteriaResults').querySelectorAll('select'),s=>s.value)
+  if(answers.includes('')||!$('edited').value||!$('seconds').value||!$('seconds').checkValidity())return notify('Complete the verdicts, edits and review time.')
+  if(!confirm('Record this final review for task #'+j.id+'?'))return
+  $('recordReview').disabled=true
+  try{
+   await api('project-review',{id:j.id,key:r.reviewKey,answers,edited:$('edited').value==='yes',seconds:Number($('seconds').value)})
+   if(selected===j.id)activeJob=null
+   invalidate();await refresh()
+  }catch(e){notify(e.message)}finally{$('recordReview').disabled=false}
+ }
  $('checkList').replaceChildren(...evidence.map(e=>{
   const line=node('div'),name=e.stage==='Edit'?'Edit '+e.attempt:e.stage
   line.dataset.state=e.status
@@ -688,6 +730,10 @@ function renderReport(j,same){
  }))
  if(!evidence.length&&r.baseline)$('checkList').textContent='Baseline '+r.baseline+' · '+(r.used||0)+' attempts used. See the saved log for details.'
  $('runSummary').textContent=(r.delivery?'Overnight · '+r.delivery.phase+(r.delivery.pr?' · PR #'+r.delivery.pr:'')+' · ':'')+(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
+ if(evidence.length){
+  const tokens=evidence.filter(e=>e.tokens!=null).map(e=>e.tokens)
+  $('runSummary').textContent+=' · '+(evidence.reduce((n,e)=>n+(e.ms||0),0)/1000).toFixed(1)+' s measured'+(tokens.length?' · '+tokens.reduce((a,b)=>a+b,0)+' reported output tokens':' · tokens unavailable')
+ }
  $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
  $('reportFile').onclick=()=>{
   const a=node('a');a.download='LAW-run-'+j.id+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({id:j.id,model:j.model,status:j.status,task:j.prompt,...r,result:j.result},null,2)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)

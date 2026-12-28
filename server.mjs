@@ -7,6 +7,7 @@ import {parseAction,digest,failureCause,projectSetup,scan,describe,current,runPr
 import {spawn} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import {snapshot,createPatch,editFormat} from './repository.mjs'
+import {sample,evidenceStore} from './evidence.mjs'
 import {choose} from './router.mjs'
 import http from 'node:http'
 import {DatabaseSync} from 'node:sqlite'
@@ -59,8 +60,10 @@ async function installed(){
  const r=await fetch(ollama+'tags',{redirect:'error',signal:AbortSignal.timeout(3000)})
  return (await r.json()).models.filter(m=>!m.remote_model&&!m.remote_host&&!/cloud/i.test(m.name)&&m.size>100000000&&!/embed/i.test(m.name))
 }
-async function ensureLocal(name){
- if(!(await installed()).some(m=>m.name===name))throw Error('Model unavailable locally.')
+async function ensureLocal(name,job){
+ const item=(await installed()).find(m=>m.name===name)
+ if(job)job.identity=item?.digest||null
+ if(!item)throw Error('Model unavailable locally.')
  const r=await fetch(ollama+'show',{redirect:'error',method:'POST',body:JSON.stringify({model:name}),signal:AbortSignal.timeout(15000)})
  const info=await r.json()
  if(!r.ok||info.remote_model||info.remote_host||info.capabilities&&!info.capabilities.includes('completion'))throw Error('Choose a local text generation model.')
@@ -119,7 +122,7 @@ function priorTurns(id){
 }
 db.exec("CREATE TABLE IF NOT EXISTS projects(id INTEGER PRIMARY KEY,source TEXT,progress TEXT,summary TEXT,log TEXT DEFAULT '',deadline INTEGER DEFAULT 0,awake INTEGER DEFAULT 0)")
 db.exec("CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY,repo TEXT,profile TEXT,note TEXT,enabled INTEGER)")
-const lessonsFor=(repo)=>sql('SELECT id,profile,note AS text FROM lessons WHERE repo=? AND enabled=1 ORDER BY id DESC LIMIT 12').all(repo)
+const reviews=evidenceStore(db)
 db.exec('CREATE TABLE IF NOT EXISTS controls(id INTEGER PRIMARY KEY CHECK(id=1),paused INTEGER NOT NULL);INSERT OR IGNORE INTO controls VALUES(1,0)')
 const paused=()=>!!sql('SELECT paused FROM controls WHERE id=1').get().paused
 let indexed,scanning=false,awakeProcess,power='off'
@@ -205,6 +208,12 @@ async function repositoryJob(job,signal){
    sql('UPDATE projects SET source=?,summary=? WHERE id=?').run(JSON.stringify(latest),JSON.stringify(summary),job.id)
   }else if(latest.base!==spec.project.base)throw Error('Local Git moved. Reopen the branch and review scope before retrying.')
  }
+ if(summary.modelDigest&&job.identity!==summary.modelDigest)throw Error('Model revision changed. Replan before continuing.')
+ if(!summary.modelDigest&&job.identity){summary.modelDigest=job.identity;saveSummary()}
+ if(!spec.baseline&&spec.lessons?.length){
+  const current=reviews.lessons(spec.project)
+  if(!spec.lessons.every(l=>current.some(n=>n.id===l.id&&n.version===l.version&&n.text===l.text)))throw Error('Guidance changed or expired. Reopen the project and confirm the current lessons.')
+ }
  report('Pinned '+spec.project.base.slice(0,12)+' · '+job.model+' · '+spec.paths.length+' editable files')
  const patch=await runProject(spec,{report,checkpoint,signal,model:job.model,ollama,prompt:job.prompt})
  if(summary.managed){
@@ -257,11 +266,13 @@ async function projects(req,send,q){
   }
   if(req.url==='/project-scan'){
    const local=q.pickFolder===true
-   if(!local&&!isLocal(q)&&!permitted(q.repo))throw Error('Use Approve repository to trust this public project on this PC first.')
+   const demo=q.sample===true
+   if(!demo&&!local&&!isLocal(q)&&!permitted(q.repo))throw Error('Use Approve repository to trust this public project on this PC first.')
    if(scanning)return send({error:'A repository scan is already running.'},409)
    scanning=true
    try{
-    if(local){
+    if(demo)indexed=sample()
+    else if(local){
      if(authorizing)throw Error('Finish the current confirmation first.')
      authorizing=true
      try{indexed=await importLocal(root,await chooseFolder(),AbortSignal.timeout(90000))}
@@ -278,14 +289,15 @@ async function projects(req,send,q){
      indexed=await scan(q,AbortSignal.timeout(120000))
      sql('INSERT OR REPLACE INTO offline VALUES(?,?,?)').run(indexed.repo,indexed.branch,JSON.stringify(indexed))
     }
-    return send({...describe(indexed),local:indexed.local,info:indexed.info,managed:!!indexed.managed,offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:lessonsFor(indexed.repo)})
+    return send({...describe(indexed),local:indexed.local,info:indexed.info,managed:!!indexed.managed,offline:!!indexed.offline,handoff:indexed.files['LAW-HANDOFF.md']?.slice(0,5000),lessons:reviews.lessons(indexed)})
    }finally{scanning=false}
   }
   if(req.url==='/project-lesson'){
-   const row=sql("SELECT summary FROM projects JOIN jobs USING(id) WHERE id=? AND status IN ('Done','Failed')").get(q.id)
-   if(!row||typeof q.text!=='string'||!q.text.trim()||q.text.length>500||hasSecret(q.text))return send({error:'Choose a completed project and a note of 1–500 characters.'},400)
-   const {repo,profile}=JSON.parse(row.summary)
-   sql('INSERT OR REPLACE INTO lessons VALUES(?,?,?,?,?)').run(q.id,repo,profile,q.text.trim(),q.enabled===true?1:0)
+   reviews.lesson(q.id,q.text,q.enabled===true)
+   return send({ok:true})
+  }
+  if(req.url==='/project-review'){
+   event(q.id,'review',reviews.review(q))
    return send({ok:true})
   }
   const p=indexed
@@ -296,7 +308,8 @@ async function projects(req,send,q){
   if(typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)||!Number.isSafeInteger(due)||due>Date.now()+86400000||due<Date.now()-120000)throw Error('Check model, instructions and start time (within 24 hours).')
   if(!!p.managed!==!!q.managed||!!p.offline!==q.offline)throw Error("Refresh the selected source.")
   if(!p.offline&&await current(p,AbortSignal.timeout(20000))!==p.base)throw Error('Branch has changed. Rescan and review before queuing.')
-  const lessons=q.lessons===true?lessonsFor(p.repo).filter(l=>l.profile===profile).slice(0,3):[]
+  const lessons=q.lessons===true?reviews.lessons(p).filter(l=>l.profile===profile).slice(0,3):[]
+  if(q.lessons===true&&(!lessons.length||JSON.stringify(lessons.map(l=>[l.id,l.version]))!==JSON.stringify(q.versions)))throw Error('Guidance changed. Rescan before confirming the current notes.')
   if(typeof q.expected!=='string'||q.expected.length>200)throw Error('Expected text is too long.')
   const review=scopeReview(prompt,describe(p).files.filter(f=>f.editable).map(f=>f.path).concat(create||[]),paths)
   const warning=scopeWarning(review,q.all===true)
@@ -304,7 +317,7 @@ async function projects(req,send,q){
   const contract=contractFor(prompt,paths,profile,q.criteria)
   contract.action=parseAction(q.action)
   if(contract.action&&!Object.hasOwn(p.files,contract.action.file))throw Error('Select an indexed HTML page for the browser action.')
-  contract.create=create
+  Object.assign(contract,{create,objective:digest(prompt),required:q.expected,all:q.all===true})
   const data={paths,profile,attempts,create,lessons,all:q.all===true,expected:q.expected,contract}
   const after=q.after||null
   if(after){
@@ -353,7 +366,8 @@ async function work(){
   if(budget<=0)throw Error('The project deadline expired.')
   if(job.model==='auto'){
    const recent=sql("SELECT model,status,(SELECT json_extract(data,'$.cause') FROM task_events WHERE task=jobs.id AND kind='failure' ORDER BY seq DESC LIMIT 1) cause FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
-   const pick=choose(job,await installed(),os.freemem(),recent,preferences())
+   const profile=job.kind==='Project'&&sql("SELECT json_extract(summary,'$.profile') name FROM projects WHERE id=?").get(job.id)?.name
+   const pick=choose(job,await installed(),os.freemem(),recent,preferences(),profile?reviews.history(profile):[])
    job.model=pick.model
    sql("UPDATE jobs SET model=? WHERE id=?").run(job.model,job.id)
    sql("INSERT OR REPLACE INTO routes VALUES(?,?)").run(job.id,pick.reason)
@@ -364,7 +378,7 @@ async function work(){
   const history=priorTurns(job.id)
   if(job.kind==='Project'){
    const {ready,integrated}=sql("SELECT json_extract(summary,'$.delivery.ready') ready,json_extract(summary,'$.delivery.integrated') integrated FROM projects WHERE id=?").get(job.id)
-   if(!ready&&!integrated)await ensureLocal(job.model)
+   if(!ready&&!integrated)await ensureLocal(job.model,job)
    const patch=await repositoryJob(job,signal)
    signal.throwIfAborted()
    finish('Done',patch)
@@ -469,7 +483,7 @@ const server=http.createServer(async(req,res)=>{
     const proof=JSON.parse(run.proof||'null')
     const valid=!!(row.status==='Done'&&proof&&proof.base===summary.base&&proof.profile===summary.profile&&proof.plan===digest(JSON.stringify(summary.contract??null))&&proof.patch===digest(row.result))
     const journal=sql('SELECT seq,at,kind,data FROM task_events WHERE task=? ORDER BY seq').all(row.id).map(e=>({...e,data:JSON.parse(e.data)}))
-    row.project={...summary,proof:valid?proof:null,journal,used:run.used,baseline:run.baseline,evidence:JSON.parse(run.evidence||'[]'),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
+    row.project={...summary,...reviews.decision(row.id,{...row,summary,proof,evidence:JSON.parse(run.evidence||'[]')}),proof:valid?proof:null,journal,used:run.used,baseline:run.baseline,evidence:JSON.parse(run.evidence||'[]'),log:run.log,deadline:run.deadline,awake:!!run.awake,findings:findings(run.log),lesson:sql('SELECT note,enabled FROM lessons WHERE id=?').get(row.id)}
    }
    if(row.kind==='Continue'){
     const {text,...meta}=JSON.parse(sql('SELECT data FROM snapshots WHERE id=?').get(row.id).data)
@@ -506,7 +520,7 @@ const server=http.createServer(async(req,res)=>{
    else sql('DELETE FROM defaults WHERE role=?').run(role)
    return send({ok:true})
   }
-  if(req.url==='/approve-repo'||req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
+  if(req.url==='/approve-repo'||req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson'||req.url==='/project-review')return await projects(req,send,JSON.parse(body))
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{

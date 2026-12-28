@@ -242,3 +242,10 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #setupResults [data-ok=no] strong{color:#ffce8c}
 #prepareImage code{display:block;margin:8px 0;overflow-wrap:anywhere;white-space:normal;color:var(--ink)}
 @media(max-width:540px){#setupResults li{grid-template-columns:1fr;gap:0}}
+#criteriaResults{padding-inline-start:24px;overflow-wrap:anywhere}
+#criteriaResults li{padding:10px 0;border-bottom:1px solid var(--line);white-space:pre-wrap}
+#criteriaResults select{display:block;margin-top:8px}
+#criteriaResults strong,#outcome{color:var(--accent)}
+#verdict{padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+#pause{margin-inline-start:auto;min-height:32px;padding:6px 10px}
+@media(max-width:560px){#activity{flex:1 1 42%}.subbar{flex-wrap:wrap}#verdict .line{align-items:stretch;flex-direction:column}}

@@ -8,6 +8,12 @@ The source branch and packaged preview can differ. Check the version in Help. In
 
 ### First project
 
+Use **Try a sample repair** to practice with a broken count formatter. After preparing the model and test image, queue the task offline. Look for the failing original test, a passing retry, the changed line and a verdict for each outcome. Save a review after inspecting the patch. A correction or an unverified criterion excludes it from the accepted-without-edits count. The example never updates a repository or teaches the model router.
+
+**Pause queue** stops new starts across reboots. A running task continues until completion, cancellation or its deadline. Interrupting an external delivery requires reconciliation before fresh approval. Reopening a saved job preserves its previous base and review. To add a file, enter one unused root source name in **New root file**. It counts toward the six-file limit.
+
+After review you can approve short guidance. LAW checks the source paths, branch, profile, evidence and 30-day expiry. Select matching notes explicitly before queueing. Reapprove a legacy note if still relevant. With five or more reviewed examples for each of at least two installed model digests on this profile, Auto can use recent acceptance rates alongside memory limits and failures. The comparison is observational and excludes the practice task.
+
 **Already working in Git?** In Repository, choose **Choose Git folder on this PC**. Pick a trusted checkout on a local drive. LAW keeps a private copy of committed history in your Windows profile and tests an eligible text snapshot. Staged changes, working edits and untracked files stay in your folder. The counts help you spot work the model cannot see. Reopen the same local ID for offline work. Selecting the folder again compares its current commit with your private branch. Export a patch and review it against the correct base. Local imports cannot publish.
 
 Only open repositories you trust, including their Git configuration and history. A conservative filter omits common token and private key patterns from the index and masks matching test output. It cannot detect every secret. Remove sensitive material before import. The private Git copy may retain all history, including deleted secrets. Keep exported patches, logs and backups private.

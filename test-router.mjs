@@ -17,4 +17,12 @@ for(const cause of ['setup','policy','service','interrupted','unknown',undefined
  assert.equal(route('Project','Fix the queue',110,[{model:'qwen3-coder:30b',status:'Failed',cause}]),'qwen3-coder:30b')
 }
 assert.notEqual(route('Project','Fix the queue',110,[{model:'qwen3-coder:30b',status:'Failed',cause:'model'}]),'qwen3-coder:30b')
+const pair=[inv[3],{name:'devstral:24b',size:14e9}].map(m=>({...m,digest:m.name+'-digest'}))
+const reviewed=pair.flatMap((m,i)=>Array(5).fill({model:m.name,digest:m.digest,accepted:!!i}))
+const pick=(rows,prefs)=>choose({kind:'Project',prompt:'Repair'},pair,110*2**30,[],prefs,rows)
+assert.equal(pick(reviewed.slice(1)).model,pair[0].name)
+assert.equal(pick(reviewed).model,pair[1].name)
+assert.match(pick(reviewed).reason,/5\/5 accepted/)
+assert.equal(pick(reviewed,{project:pair[0].name}).model,pair[0].name)
+assert.equal(pick(reviewed.map(r=>({...r,digest:'old'}))).model,pair[0].name)
 console.log('Routing, resource limits and model failure attribution passed')

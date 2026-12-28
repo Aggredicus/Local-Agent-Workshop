@@ -64,7 +64,7 @@ export function sourcePath(path){
  return typeof path==='string'&&path.length<220&&/^[a-zA-Z0-9_][\w./ @+-]*\.(?:js|jsx|ts|tsx|mjs|cjs|py|html|css|md|json|txt|vue|svelte|rs|go|java|toml|yaml|yml|sql|sh|ps1|svg|xml|scss|astro|c|cpp|h|rb)$/i.test(path)&&!path.split('/').some(part=>!part||part.startsWith('.')||/[ .]$/.test(part)||/^(?:node_modules|vendor|dist|build|target|coverage|cache|nul|aux|con|prn|com\d|lpt\d)(?:\.|$)/i.test(part))&&!/(?:secret|credential|private.key|password|token\.json|\.min\.|lock\.json)/i.test(path)
 }
 export function editable(path){
- return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|operator\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
+ return sourcePath(path)&&!/(?:^|[\/._-])(?:tests?|specs?|__tests__|fixtures?|migrations?|ci|scripts?|hooks?)(?:[\/._-]|$)|(?:^|\/)(?:regressions\.json|scope\.mjs|evidence\.mjs|operator\.mjs|delivery\.mjs|arm\.mjs|update\.mjs|LAW-HANDOFF\.md|package\.json|AGENTS\.md|me\.md|.*config\.[^/]+)$|\.(?:sh|ps1|ya?ml|toml|sql)$/i.test(path)
 }
 function symbols(text){
  return [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:def|function|class|const|interface|type|enum|fn|func)\s+(\w+)/gm)].slice(0,30).map(m=>m[1])
