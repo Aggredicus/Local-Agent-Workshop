@@ -69,7 +69,7 @@ function symbols(text){
  return [...text.matchAll(/^(?:export\s+)?(?:async\s+)?(?:def|function|class|const|interface|type|enum|fn|func)\s+(\w+)/gm)].slice(0,30).map(m=>m[1])
 }
 export function describe(p){
- return {repo:p.repo,branch:p.branch,base:p.base,total:p.total,files:Object.keys(p.files).map(path=>({path,editable:editable(path),symbols:symbols(p.files[path]),size:p.files[path].length})),profiles}
+ return {repo:p.repo,branch:p.branch,base:p.base,total:p.total,files:Object.keys(p.files).map(path=>({path,editable:editable(path),symbols:symbols(p.files[path]),size:p.files[path].length})),profiles:profiles.filter(name=>name!=='npm test'||Object.hasOwn(p.files,'package.json'))}
 }
 export async function scan({repo,branch},signal){
  const url=remote({repo,branch}),folder=mkdtempSync(join(tmpdir(),'law-scan-'))

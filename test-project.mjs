@@ -1,5 +1,5 @@
 import {scopeReview,scopeWarning,contractFor} from './scope.mjs'
-import {failureCause,proofFor,git,readRevision,propose,localDockerHost,projectSetup} from './project.mjs'
+import {describe,failureCause,proofFor,git,readRevision,propose,localDockerHost,projectSetup} from './project.mjs'
 import assert from 'node:assert/strict'
 import {runProject,checkPlan,revise,sourcePath,editable,context,testProject} from './project.mjs'
 for(const endpoint of ['tcp://example.org:2376','ssh://host','npipe:////remote/pipe/docker_engine','unix:////remote/pipe','',undefined]){
@@ -10,6 +10,7 @@ assert.ok(localDockerHost('unix:///var/run/docker.sock','linux'))
 const files={'a.mjs':'export const a = 1\n','b.mjs':'export const b = 2\n','test.mjs':"import {a} from './a.mjs';import {b} from './b.mjs';import assert from 'node:assert/strict';assert.equal(a+b,3)\n"}
 const paths=['a.mjs','b.mjs']
 const project={files,total:3,base:'a'.repeat(40),repo:'Aggredicus/fixture',branch:'main'}
+assert.deepEqual(describe(project).profiles,['node --test','python3 -m unittest discover'])
 const spec=()=>({project,paths,attempts:3,profile:'node --test'})
 const one={path:'a.mjs',before:'a = 1',after:'a = 2'}
 const two={path:'b.mjs',before:'b = 2',after:'b = 1'}

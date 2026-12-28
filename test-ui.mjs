@@ -173,7 +173,11 @@ try{
  await p.check('#fileList label:has-text("example.js") input')
  assert.match(await p.innerText('#targetCount'),/example.js/)
  await p.fill('#criteria','The flag is off after reload')
+ assert.equal(await p.inputValue('#profile'),'node --test')
+ const savedPlan=p.waitForResponse(r=>r.url()===base+'/project-run')
  await p.click('#planTask')
+ const plannedResponse=await savedPlan
+ assert.ok(plannedResponse.ok(),await plannedResponse.text())
  await p.waitForFunction(()=>document.querySelectorAll('#board article').length===5)
  const planned=(await api('state')).jobs.find(j=>j.title.startsWith('Change example.js'))
  const record=await api('job/'+planned.id)
