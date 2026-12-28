@@ -502,6 +502,9 @@ async function scanBranch(offline,managed=false){
   const result=await api('project-scan',{repo,branch,offline,managed,online:!offline})
   if(target().repo!==repo||target().branch!==branch)return
   projectIndex=result
+  const total=result.files.length
+  const editable=result.files.filter(f=>f.editable).length
+  $('fileSummary').textContent=total+' indexed · '+editable+' editable · '+(total-editable)+' read-only'
   $('chain').hidden=!managed
   $('runProject').textContent=managed?'Queue local commit':'Queue project'
   $('afterTask').replaceChildren(new Option('Use the displayed revision',''))
