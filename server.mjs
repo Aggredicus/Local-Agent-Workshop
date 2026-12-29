@@ -27,6 +27,10 @@ db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT 
 db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)")
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
+// Existing jobs (including repository work) belong to Main without rewriting history.
+const agents=['Main','Scout','Builder']
+db.exec(`CREATE TABLE IF NOT EXISTS job_agents(id INTEGER PRIMARY KEY,agent TEXT NOT NULL);
+ CREATE TEMP VIEW tasks AS SELECT jobs.*,coalesce(agent,'Main') agent FROM jobs LEFT JOIN job_agents USING(id)`)
 const host=preview?.host||'127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
 db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
 const preferences=()=>Object.fromEntries(sql('SELECT * FROM defaults').all().map(r=>[r.role,r.model]))
@@ -48,11 +52,13 @@ async function installed(){
  const r=await fetch(ollama+'tags',{redirect:'error',signal:AbortSignal.timeout(3000)})
  return (await r.json()).models.filter(m=>!m.remote_model&&!m.remote_host&&!/cloud/i.test(m.name)&&m.size>100000000&&!/embed/i.test(m.name))
 }
-async function ensureLocal(name){
- if(!(await installed()).some(m=>m.name===name))throw Error('Model unavailable locally.')
+async function ensureLocal(name,active){
+ const inventory=await installed()
+ if(!inventory.some(m=>m.name===name))throw Error('Model unavailable locally.')
  const r=await fetch(ollama+'show',{redirect:'error',method:'POST',body:JSON.stringify({model:name}),signal:AbortSignal.timeout(15000)})
  const info=await r.json()
  if(!r.ok||info.remote_model||info.remote_host||info.capabilities&&!info.capabilities.includes('completion'))throw Error('Choose a local text generation model.')
+ active.inventory=inventory
  return info.capabilities||[]
 }
 function downloads(){
@@ -96,7 +102,7 @@ function priorTurns(id,preview=false){
  const context=[]
  let budget=9000
  while(context.length<(preview?4:8)&&budget>150){
-  const prior=sql("SELECT jobs.id,prompt,result,summary FROM replies JOIN jobs ON jobs.id=replies.parent LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
+  const prior=sql("SELECT jobs.id,prompt,result,summary FROM replies JOIN tasks jobs ON jobs.id=replies.parent AND jobs.agent=(SELECT agent FROM tasks WHERE id=replies.id) LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
   if(!prior)break
   const excerpt=(text,max)=>text.length<=max?text:text.slice(0,max-18)+' [excerpt]'
   const prompt=excerpt(prior.prompt,Math.min(2200,Math.floor(budget/3)))
@@ -131,7 +137,7 @@ function wake(){
  child.on('exit',unavailable)
  child.stdout.on('data',chunk=>{if(awakeProcess===child&&chunk.toString().includes('ready'))power='active'})
 }
-async function repositoryJob(job,signal){
+async function repositoryJob(job,signal,active){
  const row=sql('SELECT source,progress,summary FROM projects WHERE id=?').get(job.id)
  const summary=JSON.parse(row.summary)
  const saveSummary=()=>sql('UPDATE projects SET summary=? WHERE id=?').run(JSON.stringify(summary),job.id)
@@ -323,18 +329,46 @@ async function projects(req,send,q){
  }catch(e){return send({error:e.message.slice(0,400)},400)}
 }
 
-let active,authorizing=false
+const running=new Map()
+let authorizing=false,exclusive=false,parallel=false
+function serialReason(job,inventory){
+ if(!parallel)return 'Parallel Asks are off'
+ const first=running.values().next().value
+ if(!first)return ''
+ if([first.job,job].some(j=>j.kind!=='Ask'||j.pkg))return 'Only plain Ask tasks can overlap'
+ if(first.job.agent===job.agent)return 'One task at a time per agent'
+ if(pull?.running||downloads()?.running)return 'Model download in progress'
+ if(first.blocked)return first.blocked
+ if(!first.inventory)return 'Checking local models'
+ const sizes=[first.job,job].map((j,i)=>(i&&inventory||first.inventory).find(m=>m.name===j.model)?.size)
+ if(!sizes.every(n=>Number.isSafeInteger(n)&&n>0))return 'Both model sizes must be known. Select installed models for overlap'
+ // Count even shared weights twice. Reserve headroom for contexts, runtime and OS.
+ const needed=2*(sizes[0]+sizes[1])+12*2**30
+ if(!(os.freemem()>=needed))return 'Low free RAM. Need '+Math.ceil(needed/2**30)+' GiB for overlap'
+ return ''
+}
+function scheduler(){
+ if(exclusive)return 'Repository operation in progress'
+ if(running.size===2)return 'Two tasks active. Further tasks wait'
+ const next=running.size&&nextJob()
+ if(next)return serialReason(next)||'Second Ask eligible'
+ return parallel?'Up to two Asks across agents, subject to memory checks':'Parallel Asks are off'
+}
+function nextJob(){
+ return sql("SELECT j.* FROM tasks j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') LEFT JOIN projects predecessor ON predecessor.id=prior.id WHERE (prior.status IS NOT 'Done' OR json_extract(predecessor.summary,'$.review') IS NOT 'Pending') AND j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
+}
 async function work(){
- if(active||stopping)return
+ if(stopping||exclusive||running.size>=2)return
  const installing=sql("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing' LIMIT 1").get()
  if(installing){
   if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>180000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
   return
  }
- const job=sql("SELECT j.* FROM jobs j LEFT JOIN projects p ON p.id=j.id LEFT JOIN jobs prior ON prior.id=json_extract(p.summary,'$.after') LEFT JOIN projects predecessor ON predecessor.id=prior.id WHERE (prior.status IS NOT 'Done' OR json_extract(predecessor.summary,'$.review') IS NOT 'Pending') AND j.status='Queued' AND j.due<=? AND (prior.status IS NULL OR prior.status NOT IN ('Planned','Queued','Running')) ORDER BY j.due,j.id LIMIT 1").get(Date.now())
- if(!job)return
+ const job=nextJob()
+ if(!job||running.size&&serialReason(job))return
  const controller=new AbortController()
- active={id:job.id,controller,started:Date.now(),partial:'',phase:job.pkg?'Checking npm':'Waiting for model'}
+ const partner=running.values().next().value
+ const active={job,id:job.id,controller,started:Date.now(),partial:'',phase:job.pkg?'Checking npm':'Waiting for model'}
  let budget=1800000
  if(job.kind==='Project'){
   const armed=JSON.parse(sql('SELECT summary FROM projects WHERE id=?').get(job.id).summary).delivery
@@ -344,10 +378,11 @@ async function work(){
  const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(Math.max(1,budget))])
  const finish=(state,text)=>sql("UPDATE jobs SET status=?,result=? WHERE id=? AND status='Running'").run(state,text,job.id)
  try{
+  running.set(job.id,active)
   sql("UPDATE jobs SET status='Running' WHERE id=?").run(job.id)
   if(budget<=0)throw Error('The project deadline expired.')
   if(job.model==='auto'){
-   const recent=sql("SELECT model,status FROM jobs WHERE kind=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind)
+   const recent=sql("SELECT model,status FROM tasks WHERE kind=? AND agent=? AND status IN ('Failed','Done') ORDER BY id DESC LIMIT 24").all(job.kind,job.agent)
    const pick=choose(job,await installed(),os.freemem(),recent,preferences())
    job.model=pick.model
    sql("UPDATE jobs SET model=? WHERE id=?").run(job.model,job.id)
@@ -357,9 +392,19 @@ async function work(){
   const file=saved&&JSON.parse(saved.data)
   if(job.kind==='Continue'&&!file)throw Error('Missing pinned source.')
   const history=priorTurns(job.id)
-  const caps=await ensureLocal(job.model)
+  const caps=await ensureLocal(job.model,active)
+  signal.throwIfAborted()
+  // Recheck after asynchronous model validation, before opening the second stream.
+  if(partner&&running.has(partner.id)){
+   const reason=serialReason(job,active.inventory)
+   if(reason){
+    partner.blocked=reason
+    finish('Queued','')
+    return
+   }
+  }
   if(job.kind==='Project'){
-   const patch=await repositoryJob(job,signal)
+   const patch=await repositoryJob(job,signal,active)
    signal.throwIfAborted()
    finish('Done',patch)
    return
@@ -413,7 +458,7 @@ async function work(){
   const reason=signal.aborted?(job.kind==='Project'?'Project stopped at its deadline.':'The worker reached its 30-minute limit. Try a smaller model or shorter request.'):e.message==='fetch failed'?'Could not reach the local model or package service. Check Ollama and retry.':e.message
   finish('Failed',reason)
  }
- finally{active=null;if(job.kind==='Project')wake()}
+ finally{running.delete(job.id);if(job.kind==='Project')wake()}
 }
 // Only resume the bookkeeping for an already approved Git transaction.
 async function reconcileReviews(){
@@ -452,10 +497,11 @@ server.on('request',async(req,res)=>{
    try{inventory=await installed();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
    const board=sql("SELECT id,json_extract(summary,'$.review') review,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
-   return send({preview:!!preview,board,reviewing,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog:preview?[]:catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+   const streams=Array.from(running.values(),a=>({id:a.id,started:a.started,updated:a.updated,phase:a.phase,chars:a.partial.length}))
+   return send({agents,parallel,scheduler:scheduler(),streams,preview:!!preview,board,reviewing,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog:preview?[]:catalog,pull,sizes:inventory.map(m=>m.size),live:streams[0]||null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,agent,kind,model,substr(prompt,1,80) title,due,status FROM tasks ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
-   const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
+   const row=sql('SELECT * FROM tasks WHERE id=?').get(Number(req.url.slice(5)))||{}
    if(row.id){
     row.context=priorTurns(row.id,true)
     row.parent=sql('SELECT parent FROM replies WHERE id=?').get(row.id)?.parent
@@ -470,7 +516,7 @@ server.on('request',async(req,res)=>{
     row.repository=meta
    }
    if(row.id)row.route=sql('SELECT reason FROM routes WHERE id=?').get(row.id)?.reason
-   if(row.status==='Running'&&row.id===active?.id)row.result=active.partial
+   if(row.status==='Running'&&running.has(row.id))row.result=running.get(row.id).partial
    return send(row)
   }
   if(req.method!=='POST')return send({},404)
@@ -484,15 +530,26 @@ server.on('request',async(req,res)=>{
    if(stopping)return send({error:'Preview closing.'},503)
    if(req.url==='/preview-stop'){
     if(input.session!==preview.session)return send({error:'Preview session changed.'},409)
-    if(active||scanning||reviewing!==null)return send({error:'Preview busy. Wait for active work to finish.'},409)
+    if(running.size||exclusive||scanning||reviewing!==null)return send({error:'Preview busy. Wait for active work to finish.'},409)
     stopping=true
     send({pid:process.pid})
     server.close(()=>{db.close();preview.lock.close();process.exit(0)})
     return
    }
-   if(!['/preference','/project-review','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
+   if(!['/parallel','/preference','/project-review','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
       pkg||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
     return send({error:'Only local operations are available in preview.'},403)
+  }
+  if(req.url==='/parallel'){
+   if(typeof input.enabled!=='boolean')return send({error:'Choose on or off.'},400)
+   parallel=input.enabled
+   return send({parallel})
+  }
+  // One synchronous reservation covers the entire asynchronous operation.
+  if(['/project-review','/authorize-delivery','/publish-review','/project-scan'].includes(req.url)){
+   if(exclusive||running.size)return send({error:'Worker busy. Wait for active work to finish.'},409)
+   exclusive=true
+   try{return await projects(req,send,input)}finally{exclusive=false}
   }
   if(req.url==='/preference'){
    const {role}=JSON.parse(body)
@@ -501,7 +558,7 @@ server.on('request',async(req,res)=>{
    else sql('DELETE FROM defaults WHERE role=?').run(role)
    return send({ok:true})
   }
-  if(req.url==='/project-review'||req.url==='/authorize-delivery'||req.url==='/start-plan'||req.url==='/publish-review'||req.url==='/project-scan'||req.url==='/project-run'||req.url==='/project-lesson')return await projects(req,send,JSON.parse(body))
+  if(['/start-plan','/project-run','/project-lesson'].includes(req.url))return await projects(req,send,input)
   if(req.url==='/snapshot'||req.url==='/continue'){
    const q=JSON.parse(body)
    try{
@@ -522,16 +579,19 @@ server.on('request',async(req,res)=>{
    download(model);return send({ok:true})
   }
   if(req.url==='/cancel'){
+   if(!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
    sql("UPDATE jobs SET status='Cancelled' WHERE id=? AND status IN ('Queued','Running','Planned')").run(id)
-   if(active?.id===id)active.controller.abort();wake()
+   running.get(id)?.controller.abort();wake()
    return send({ok:true})
   }
   if(req.url!=='/queue'||kind==='Continue'||!Object.hasOwn(modes,kind)||(model!=='auto'&&!(await installed()).some(m=>m.name===model))||typeof prompt!=='string'||!prompt.trim()||prompt.length>(kind==='Scene'?16000:5000)||typeof pkg!=='string'||pkg.length>150||pkg&&!/^(@[a-z0-9_-]+\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg)||!Number.isSafeInteger(due))return send({error:'Check prompt, date and npm package name.'},400)
-  const {parent}=JSON.parse(body)
-  if(parent!=null&&(!Number.isSafeInteger(parent)||kind!=='Ask'||pkg||!sql("SELECT id FROM jobs WHERE id=? AND kind!='Scene' AND status='Done'").get(parent)))return send({error:'Choose a completed text task to continue.'},400)
+  const {parent,agent='Main'}=input
+  if(!agents.includes(agent))return send({error:'Unknown agent.'},400)
+  if(parent!=null&&(!Number.isSafeInteger(parent)||kind!=='Ask'||pkg||!sql("SELECT id FROM tasks WHERE id=? AND agent=? AND kind!='Scene' AND status='Done'").get(parent,agent)))return send({error:'Choose a completed text task to continue.'},400)
   db.exec('BEGIN')
   try{
    const id=sql("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES(?,?,?,?,?,'Queued')").run(kind,model,prompt,pkg,due).lastInsertRowid
+   if(agent!=='Main')sql('INSERT INTO job_agents VALUES(?,?)').run(id,agent)
    if(parent!=null)sql('INSERT INTO replies(id,parent) VALUES(?,?)').run(id,parent)
    db.exec('COMMIT')
    return send({id})
