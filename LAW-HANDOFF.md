@@ -8,6 +8,8 @@ Verified on Windows with existing dependencies — `node test-preview.mjs` and `
 
 Previous milestones — bounded conversation history and drafts, project evidence, reviewed local commits, opt-in lessons and iteration. server.mjs and continuity.mjs reconcile matching receipts before work. Earlier Windows check, test:docker and test-continuity.mjs passed. Recovery assumes intact Git and SQLite. Keep this local-only approval separate from overnight delivery.
 
-Next — verify the normal Windows build and Chrome checks in a disposable copy and inspect both actual listeners. Accept when preview status reports the checkout worker, both ports are loopback only and the original installed PID remains unchanged.
+Final verification — isolated `npm.cmd run check` passed including the Windows build and Chrome suite. Both launcher modes passed again with a mismatched checkout marker and two origins in one Chrome context. The actual 17462 preview opened Workspace, Repository and Studio in a fresh browser with only preview-origin requests. A duplicate start was refused. Both listeners were loopback-only and the installed PID stayed unchanged. Preview was left running with no seeded tasks. Check status for the current PID.
+
+Next — verify the busy-stop guard in a disposable launcher test. Hold a deterministic model response, attempt stop, then let the response complete. Accept when the busy worker refuses shutdown, keeps the job intact and stops normally once idle.
 
 Backlog — test conflicting receipts through Chrome. Preserve the deferred scan label regression as separate work (Scan public branch on #scan).

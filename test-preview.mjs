@@ -22,6 +22,7 @@ async function request(path,body,headers={}){
 }
 const version=async()=> (await request('version')).json()
 let posts=0,browser,running=false
+const other=http.createServer((req,res)=>res.end('<title>Storage fixture</title>'))
 const foreign=http.createServer((req,res)=>{
  if(req.method==='POST')posts++
  res.end(JSON.stringify({app:'Local Agent Workshop',version:'0.5.0-rc.1',pid:process.pid}))
@@ -61,7 +62,16 @@ try{
  try{assert.throws(()=>lock.exec('BEGIN EXCLUSIVE'),/locked/)}finally{lock.close()}
  console.log('Foreign listener, duplicate launch, storage lock, session and local-only routes passed')
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
- const page=await browser.newPage()
+ const context=await browser.newContext()
+ const page=await context.newPage()
+ other.listen(0,'127.0.0.1')
+ await once(other,'listening')
+ const neighbor=await context.newPage()
+ await neighbor.goto('http://127.0.0.1:'+other.address().port)
+ await neighbor.evaluate(()=>{
+  localStorage.setItem('lawDraft',JSON.stringify({prompt:'Other origin'}))
+  localStorage.setItem('forgeScene','Separate scene')
+ })
  const unexpected=[]
  await page.route('**/*',route=>{
   const u=new URL(route.request().url())
@@ -74,13 +84,16 @@ try{
  await page.waitForSelector('#runtime:not(:empty)',{state:'attached'})
  assert.match(await page.innerText('.brand'),/LAW Preview/)
  assert.equal(await page.isVisible('#syncGit'),false)
+ assert.equal(await page.inputValue('#prompt'),'')
  await page.fill('#prompt','Private draft')
  await page.click('a[href="#repository"]')
  await page.waitForSelector('#checkoutCopy')
  for(const selector of ['#syncGit','#scan','#inspect','#awake','#publishGit'])assert.equal(await page.isVisible(selector),false)
  await page.goto(base+'/studio.html')
  await page.waitForSelector('canvas')
- await page.waitForFunction(()=>document.querySelector('#status').textContent.length>0)
+ await page.waitForFunction(()=>/Ready · local generation|No local models available/.test(document.querySelector('#status').textContent))
+ assert.notEqual(await page.evaluate(()=>localStorage.getItem('forgeScene')),'Separate scene')
+ assert.deepEqual(await neighbor.evaluate(()=>[JSON.parse(localStorage.getItem('lawDraft')).prompt,localStorage.getItem('forgeScene')]),['Other origin','Separate scene'])
  assert.match(await page.innerText('.brand'),/LAW Preview/)
  await page.goto(base)
  assert.equal(await page.inputValue('#prompt'),'Private draft')
@@ -104,6 +117,10 @@ try{
  await cmd('stop')
  running=false
  await assert.rejects(cmd('status'),/No preview listening/)
+ const marker=join(home,'checkout.id'),original=readFileSync(marker)
+ writeFileSync(marker,'another checkout')
+ await assert.rejects(cmd('start'),/another checkout/)
+ writeFileSync(marker,original)
  const held=new DatabaseSync(join(home,'worker.lock.sqlite'))
  try{
   held.exec('BEGIN EXCLUSIVE')
@@ -120,6 +137,7 @@ try{
  assert.equal(readFileSync(join(installed,'jobs.sqlite'),'utf8'),'untouched sentinel')
  console.log('Workspace, Studio, stop, restart, stale session and installed sentinel passed')
 }finally{
+ if(other.listening)other.close()
  if(foreign.listening)foreign.close()
  await browser?.close()
  if(running)await cmd('stop')
