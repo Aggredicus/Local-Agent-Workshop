@@ -1,9 +1,17 @@
-# Continue LAW development
+# Desktop integration in progress
 
-Next task — Clarify the Repository scan button by changing its visible label from Scan branch to Scan public branch. Use index.html only. Keep the scan ID and event binding. Use npm test with required text Scan public branch. The overnight Chrome regression should check the scan element on Repository.
+Objective - combine reviewed local edits, isolated preview, compact chat and the Freefall design on law-next. Preserve original task history and separate publication approval. Freefall remains a proposal in docs/recursive-improvement/FREEFALL.md.
 
-Current checkpoint — Scoped overnight delivery includes Windows approval, local tests, PR repair, promotion and verified desktop updates. Chrome, Docker and simulated failure checks passed locally. Check Actions for final release evidence. Keep authorizations separate from model-generated content.
+Paths - README.md, app.js, index.html, workshop.css, server.mjs, continuity.mjs, preview.mjs, LAW Preview.cmd and related review, preview, continuity and UI tests.
 
-Documentation milestone — Define Freefall as LAW's independently engineered desktop interaction capability. Paths: README.md, docs/recursive-improvement/ROADMAP.md, docs/recursive-improvement/FREEFALL.md and this handoff. Checked documentation references against the existing branch and reviewed the scope, milestones, provenance and safety gates. No runtime implementation or permissions changed. Full Windows/Chrome and pinned Docker checks remain required before integration; local checkout isolation was unavailable.
+Checks - compare to the compact-chat source tree and run syntax checks and the continuity fixture. Installed dependencies are reused because registry DNS failed. Local Docker Desktop is unavailable. Windows Chrome and the pinned container must pass CI before promotion.
 
-After the scoped UI checkpoint and the roadmap's runtime-context prerequisites, start Freefall F01: inspect the actual repository, propose a typed capability registry, operator scope envelope and fake desktop adapter. Accept only deterministic tests for authorized and denied requests, stale scope, revocation and bounded action budgets, with no native input. Verify paths and checks before queueing; maintain a provenance record for any dependency or platform API used.
+Next - integrate Docker readiness, bounded sessions and the evidence harness. Require independent drafts, cancellation, review and working compact chat. Reconcile the recovery and release candidates before deployment. Do not run live publication or overwrite local history.
+
+Docker readiness - integrated docker-readiness.mjs, test-docker-readiness.mjs, project.mjs and package.json. All 10 simulated checks passed. Real engine unavailable locally. Next verify the pinned image in CI and combine the offline evidence fixtures.
+
+Evidence - evidence/PROTOCOL.md and isolated fixture.mjs and run.mjs passed syntax checks. No measurements collected. Next verify independent sessions using the mock agent tests.
+
+Bounded sessions - merged app.js, index.html, workshop.css and server.mjs. Check test-agents.mjs, test-agent-ui.mjs and compact preview together. Next verify session isolation with independent drafts and preserve existing work during shutdown.
+
+Agent worker and composer fixtures passed, including a new compact reply ownership regression. Chrome and container checks pending. Next reconcile release and recovery scope and rerun desktop tests.

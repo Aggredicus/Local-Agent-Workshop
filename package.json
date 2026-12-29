@@ -7,7 +7,8 @@
   },
   "scripts": {
     "build": "esbuild studio.source.js --bundle --minify --outfile=studio.js",
-    "test": "node --check launch.mjs && node --check icons.js && node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs && node test-repository.mjs && node test-project.mjs && node test-continuity.mjs && node test-delivery.mjs",
+    "test": "node --check launch.mjs && node --check icons.js && node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-router.mjs && node test-repository.mjs && node test-project.mjs && node --test test-docker-readiness.mjs && node test-continuity.mjs && node test-delivery.mjs",
+    "docker:ready": "node docker-readiness.mjs",
     "test:docker": "node test-project.mjs --docker",
     "start": "node server.mjs",
     "test:ui": "npm run build && node test-ui.mjs",
