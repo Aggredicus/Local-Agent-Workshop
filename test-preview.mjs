@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {promisify} from 'node:util'
+import axe from 'axe-core'
 import {chromium} from 'playwright-core'
 const root=mkdtempSync(join(tmpdir(),'law-preview-test-'))
 const live=process.argv.includes('--live')
@@ -23,12 +24,30 @@ async function request(path,body,headers={}){
 const version=async()=> (await request('version')).json()
 let posts=0,browser,running=false
 const other=http.createServer((req,res)=>res.end('<title>Storage fixture</title>'))
+let modelsAvailable=true,finishStream
+const stream=new Promise(resolve=>{finishStream=resolve})
 let release
 const heldResponse=new Promise(resolve=>{release=resolve})
 const model=http.createServer(async(req,res)=>{
- if(req.url==='/api/tags')return res.end(JSON.stringify({models:[{name:'fixture',size:2e9}]}))
+ if(req.url==='/api/tags')return res.end(JSON.stringify({models:modelsAvailable?[{name:'fixture',size:2e9}]:[]}))
  if(req.url==='/api/show')return res.end(JSON.stringify({capabilities:['completion']}))
  if(req.url==='/api/chat'){
+  let input=''
+  for await(const chunk of req)input+=chunk
+  const {messages}=JSON.parse(input),prompt=messages.at(-1).content
+  if(prompt==='Compact question\nline two'){
+   res.write(JSON.stringify({message:{content:'<img src=x>\n'+'Example line\n'.repeat(42)}})+'\n')
+   await stream
+   return res.end(JSON.stringify({done:true,message:{content:'End of stream'}})+'\n')
+  }
+  if(prompt==='Cancel compact'){
+   res.write(JSON.stringify({message:{content:'Partial'}})+'\n')
+   return
+  }
+  if(prompt==='Continue compact'){
+   const ok=messages.length===4&&messages[1].content==='Compact question\nline two'&&messages[2].content.endsWith('End of stream')
+   return res.end(JSON.stringify({done:true,message:{content:ok?'Context received':'Context missing'}})+'\n')
+  }
   await heldResponse
   return res.end(JSON.stringify({done:true,message:{content:'Complete'}})+'\n')
  }
@@ -38,6 +57,106 @@ const foreign=http.createServer((req,res)=>{
  if(req.method==='POST')posts++
  res.end(JSON.stringify({app:'Local Agent Workshop',version:'0.5.0-rc.1',pid:process.pid}))
 })
+async function checkCompact(page){
+ const popup=page.waitForEvent('popup')
+ await page.focus('#popChat')
+ await page.keyboard.press('Enter')
+ const chat=await popup
+ chat.on('pageerror',e=>{throw e})
+ await chat.waitForURL(base+'/#chat')
+ await chat.setViewportSize({width:380,height:640})
+ await chat.waitForSelector('#chatHealth.ready')
+ assert.match(await chat.innerText('#chatHealth'),/Worker · Idle · 1 local model/)
+ assert.equal(await chat.evaluate(()=>document.activeElement.id),'chatInput')
+ assert.equal(await chat.inputValue('#chatInput'),'')
+ const fit=async()=>{
+  assert.ok(await chat.evaluate(()=>{
+   const send=document.querySelector('#chatSend').getBoundingClientRect()
+   return document.body.scrollWidth<=innerWidth&&send.right<=innerWidth&&send.bottom<=innerHeight
+  }))
+ }
+ await fit()
+ await chat.selectOption('#chatModel','fixture')
+ await chat.fill('#chatInput','Compact question')
+ await chat.press('#chatInput','Enter')
+ assert.equal(await chat.inputValue('#chatInput'),'Compact question\n')
+ await chat.keyboard.type('line two')
+ await chat.press('#chatInput','Control+Enter')
+ await chat.waitForSelector('#chatAnswer:not(:empty)')
+ assert.match(await chat.innerText('#chatPhase'),/Streaming/)
+ assert.match(await chat.innerText('#chatAuthor'),/fixture/)
+ assert.equal(await chat.locator('#chatAnswer img').count(),0)
+ assert.equal(await chat.isVisible('#chatCancel'),true)
+ await chat.fill('#chatInput','Continue compact')
+ assert.ok(await chat.isDisabled('#chatSend'))
+ await chat.focus('#chatLog')
+ await chat.keyboard.press('Home')
+ await chat.waitForSelector('#chatLatest')
+ finishStream()
+ await chat.waitForFunction(()=>document.querySelector('#chatPhase').textContent.includes('Reply ready'))
+ assert.ok(await chat.evaluate(()=>document.querySelector('#chatLog').scrollTop<10))
+ await chat.press('#chatLatest','Enter')
+ assert.equal(await chat.isVisible('#chatLatest'),false)
+ const first=chat.url()
+ await chat.reload()
+ await chat.waitForSelector('#chatHealth.ready')
+ assert.equal(await chat.inputValue('#chatInput'),'Continue compact')
+ assert.equal(await chat.inputValue('#chatModel'),'fixture')
+ await chat.press('#chatInput','Control+Enter')
+ await chat.waitForURL(url=>url.href!==first)
+ await chat.waitForFunction(()=>document.querySelector('#chatAnswer')?.textContent==='Context received')
+ assert.equal(await chat.locator('#chatTurns article').count(),2)
+ await chat.fill('#chatInput','Keep this draft')
+ await chat.setViewportSize({width:320,height:480})
+ await fit()
+ await chat.waitForFunction(()=>{
+  const log=document.getElementById('chatLog')
+  return log.scrollHeight-log.clientHeight-log.scrollTop<4
+ })
+ await chat.evaluate(axe.source)
+ const violations=await chat.evaluate(async()=>(await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})).violations.map(v=>[v.id,v.nodes.map(n=>n.target)]))
+ assert.deepEqual(violations,[])
+ const second=chat.url()
+ await chat.press('#freshChat','Enter')
+ await chat.waitForURL(base+'/#chat')
+ await chat.waitForSelector('#chatWelcome')
+ assert.equal(await chat.inputValue('#chatInput'),'')
+ await chat.selectOption('#chatHistory',second.split('-').at(-1))
+ await chat.waitForURL(second)
+ await chat.waitForSelector('#chatAnswer')
+ assert.equal(await chat.inputValue('#chatInput'),'Keep this draft')
+ modelsAvailable=false
+ await chat.waitForFunction(()=>document.querySelector('#chatHealth').textContent.includes('No local models'))
+ assert.equal(await chat.inputValue('#chatModel'),'')
+ assert.ok(await chat.isDisabled('#chatSend'))
+ modelsAvailable=true
+ await chat.waitForSelector('#chatHealth.ready')
+ assert.equal(await chat.inputValue('#chatModel'),'fixture')
+ let blocked=true
+ await chat.route('**/state',route=>blocked?route.abort():route.continue())
+ await chat.waitForFunction(()=>document.querySelector('#chatHealth').textContent.includes('disconnected'))
+ assert.ok(await chat.isDisabled('#chatSend'))
+ blocked=false
+ await chat.waitForSelector('#chatHealth.ready')
+ assert.equal(await chat.inputValue('#chatInput'),'Keep this draft')
+ await chat.press('#expandChat','Enter')
+ await chat.waitForSelector('#reply')
+ assert.match(await chat.innerText('#result'),/Context received/)
+ await chat.goBack()
+ await chat.waitForSelector('#chatAnswer')
+ await chat.press('#freshChat','Enter')
+ await chat.waitForSelector('#chatWelcome')
+ await chat.fill('#chatInput','Cancel compact')
+ await chat.press('#chatInput','Control+Enter')
+ await chat.waitForFunction(()=>document.querySelector('#chatAnswer')?.textContent==='Partial')
+ chat.once('dialog',dialog=>dialog.accept())
+ await chat.press('#chatCancel','Enter')
+ await chat.waitForFunction(()=>document.querySelector('#chatPhase').textContent.includes('Cancelled'))
+ assert.equal(await chat.innerText('#chatAnswer'),'')
+ await chat.close()
+ assert.equal(await page.inputValue('#prompt'),'Private draft')
+ console.log('Compact chat popup, keyboard, streaming, scrollback, drafts, context, reconnect and axe passed')
+}
 try{
  mkdirSync(installed)
  writeFileSync(join(installed,'jobs.sqlite'),'untouched sentinel')
@@ -123,6 +242,7 @@ try{
   assert.match(await page.innerText('#result'),/6|six/i)
   console.log('Live local Ollama conversation and contextual reply passed')
  }else{
+  await checkCompact(page)
   await page.selectOption('#model','fixture')
   await page.click('#go')
   await page.waitForFunction(()=>document.querySelector('#state').textContent==='Running')
@@ -153,13 +273,14 @@ try{
  running=true
  assert.notEqual((await version()).session,info.session)
  assert.equal((await request('preview-stop',{session:info.session})).status,409)
- assert.equal((await (await request('state')).json()).jobs.length,live?2:1)
+ assert.equal((await (await request('state')).json()).jobs.length,live?2:4)
  await cmd('stop')
  running=false
  assert.deepEqual(readdirSync(installed),['jobs.sqlite'])
  assert.equal(readFileSync(join(installed,'jobs.sqlite'),'utf8'),'untouched sentinel')
  console.log('Workspace, Studio, stop, restart, stale session and installed sentinel passed')
 }finally{
+ finishStream()
  release()
  if(model.listening)model.close()
  if(other.listening)other.close()

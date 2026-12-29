@@ -24,7 +24,7 @@
 </aside>
 <button id="shade" aria-label="Close history drawer" hidden></button>
 <main id="main" tabindex="-1">
-<div class="line subbar"><button class="mobile" id="openRail" data-icon="menu">History</button><span id="activity">Checking worker…</span><button id="follow" hidden>View task</button><a id="download" href="#models" hidden></a></div>
+<div class="line subbar"><button class="mobile" id="openRail" data-icon="menu">History</button><span id="activity">Checking worker…</span><button id="popChat" data-icon="send" title="Open compact chat in a separate window" aria-label="Compact chat (opens a new window)">Compact chat</button><button id="follow" hidden>View task</button><a id="download" href="#models" hidden></a></div>
 <div class="page" id="workspace">
 <div id="compose">
 <div class="eyebrow">Workspace</div>
@@ -141,6 +141,34 @@
 <div id="library"></div>
 </section>
 </main></div>
+<main id="compact" aria-label="Compact chat" hidden>
+<header>
+<div class="line"><h1><img src="/mark.svg" alt="" width="25" height="25"><span class="standardOnly">Local chat</span><span class="previewOnly">Preview chat</span></h1>
+<a id="expandChat" href="#workspace">Full view</a><button id="freshChat" data-icon="plus">New</button></div>
+<div id="chatHealth" role="status">Connecting to worker…</div>
+<select id="chatHistory" aria-label="Resume conversation"><option value="">New conversation</option></select>
+</header>
+<section id="chatLog" tabindex="0" aria-label="Conversation">
+<div id="chatWelcome">
+<div class="eyebrow">Ask a local model</div>
+<h2>What are you working on?</h2>
+<p>Paste a snippet or describe a problem. Messages are saved on this PC in plain text.</p>
+<p>Replies include up to four earlier turns within 9,000 characters. Longer turns may be shortened.</p>
+</div>
+<div id="chatTurns"></div>
+</section>
+<form id="chatForm">
+<div class="line"><span id="chatPhase" role="status"></span>
+<button type="button" id="chatLatest" hidden>Latest ↓</button>
+<button type="button" id="chatCancel" class="danger" hidden>Cancel</button></div>
+<div role="alert" id="chatError"></div>
+<label id="chatLabel" for="chatInput">Message</label>
+<textarea id="chatInput" rows="2" required maxlength="5000" aria-describedby="chatHint" placeholder="Ask about your code…"></textarea>
+<div class="line"><select id="chatModel" aria-label="Model for next message"><option value="auto">Auto · local model</option></select>
+<button class="primary" id="chatSend" data-icon="send" aria-keyshortcuts="Control+Enter" disabled>Send</button></div>
+<small id="chatHint">Ctrl + Enter sends · Enter adds a line</small>
+</form>
+</main>
 <dialog id="guide"><form method="dialog"><div class="line"><h2>Using Workshop</h2><button aria-label="Close help" data-icon="x">Close</button></div>
 <p id="runtime"></p><p>One job runs at a time, even after Chrome closes. Keep Windows awake and Ollama running. Reopen Workshop after restarting Windows.</p>
 <p>Use the repository tab to preview source before requesting a patch. Download a handoff to resume work in another tool.</p>

@@ -28,10 +28,176 @@ function go(hash){
  if(location.hash==='#'+hash)navigate()
  else location.hash=hash
 }
+// Compact mode shares the worker and reply chain, but keeps drafts in this tab.
+let chatJob=null,chatSending=false,chatOnline=false,chatGeneration=0
+const chatKey=id=>'compact-draft-'+(id||'new')
+const chatInput=$('chatInput'),chatLog=$('chatLog')
+function chatText(el,value){
+ if(el.textContent!==value)el.textContent=value
+}
+function chatDraft(key,value){
+ try{
+  if(value===undefined)return sessionStorage.getItem(key)||''
+  if(value)sessionStorage.setItem(key,value)
+  else sessionStorage.removeItem(key)
+ }catch{notify('Tab storage unavailable. Keep this draft open.');return ''}
+}
+function enableChat(){
+ const ready=!selected||chatJob?.status==='Done'
+ $('chatSend').disabled=chatSending||!chatOnline||!ready||!chatInput.value.trim()||!$('chatModel').value
+}
+function chatBottom(){
+ chatLog.scrollTop=chatLog.scrollHeight
+ $('chatLatest').hidden=true
+}
+function updateChatScroll(){
+ $('chatLatest').hidden=chatLog.scrollHeight-chatLog.scrollTop-chatLog.clientHeight<32
+}
+chatLog.onscroll=updateChatScroll
+new ResizeObserver(()=>{
+ if(page!=='chat')return
+ if($('chatLatest').hidden)chatBottom()
+ else updateChatScroll()
+}).observe(chatLog)
+$('chatLatest').onclick=()=>{chatBottom();chatLog.focus({preventScroll:true})}
+$('popChat').onclick=()=>{
+ const hash=selected&&activeJob?.kind==='Ask'?'chat-'+selected:'chat'
+ const popup=window.open('about:blank','_blank','popup,width=420,height=680')
+ if(!popup)return go(hash)
+ popup.opener=null
+ popup.location.replace('/#'+hash)
+}
+$('freshChat').onclick=()=>go('chat')
+$('chatHistory').onchange=e=>go(e.target.value?'chat-'+e.target.value:'chat')
+$('chatModel').onchange=()=>{chatDraft('compact-model',$('chatModel').value);enableChat()}
+chatInput.oninput=()=>{chatDraft(chatKey(selected),chatInput.value);enableChat()}
+chatInput.onkeydown=e=>{
+ if(e.key==='Enter'&&e.ctrlKey&&!e.isComposing){
+  e.preventDefault()
+  if(!e.repeat&&!$('chatSend').disabled)$('chatForm').requestSubmit()
+ }
+}
+function enterChat(){
+ chatGeneration++
+ chatOnline=false;chatJob=null
+ document.title='Compact chat · '+(previewMode?'LAW Preview':'LAW')
+ $('expandChat').href=selected?'#task-'+selected:'#workspace'
+ $('chatWelcome').hidden=!!selected
+ $('chatTurns').replaceChildren()
+ $('chatPhase').textContent=selected?'Loading conversation…':'New conversation'
+ $('chatError').textContent=''
+ $('chatCancel').hidden=$('chatLatest').hidden=true
+ chatInput.value=chatDraft(chatKey(selected))
+ chatInput.placeholder=selected?'Write a follow-up…':'Ask about your code…'
+ $('chatHistory').value=String(selected||'')
+ enableChat()
+ if(document.activeElement!==$('chatHistory'))chatInput.focus({preventScroll:true})
+}
+function chatTurn({id,prompt,answer},current=false){
+ const article=node('article'),question=node('div',prompt),author=node('strong'),reply=node('div',answer)
+ question.className='question';reply.className='response'
+ question.setAttribute('dir','auto');reply.setAttribute('dir','auto')
+ if(current){author.id='chatAuthor';reply.id='chatAnswer'}
+ else{
+  const link=node('a','Assistant · #'+id)
+  link.href='#chat-'+id
+  author.append(link)
+ }
+ article.append(question,author,reply)
+ return article
+}
+function chatStatus(message,ready){
+ chatOnline=ready
+ $('chatHealth').classList.toggle('ready',ready)
+ chatText($('chatHealth'),message)
+ enableChat()
+}
+function renderChat(state,job){
+ const {available,jobs,live}=state
+ const menu=$('chatHistory'),picker=$('chatModel')
+ const choices=jobs.filter(j=>j.kind==='Ask')
+ const historyKey=JSON.stringify(choices.map(j=>j.id))
+ if(menu.dataset.key!==historyKey){
+  menu.dataset.key=historyKey
+  menu.replaceChildren(new Option('New conversation',''),...choices.map(j=>new Option('#'+j.id+' · '+j.title,j.id)))
+ }
+ menu.value=String(selected||'')
+ const preferred=chatDraft('compact-model')||'auto'
+ const modelsKey=JSON.stringify([available,preferred])
+ if(picker.dataset.key!==modelsKey){
+  picker.dataset.key=modelsKey
+  picker.replaceChildren(new Option('Auto · local model','auto'),...available.map(m=>new Option(m,m)))
+  if(preferred!=='auto'&&!available.includes(preferred))picker.append(new Option('Unavailable · '+preferred,''))
+  picker.value=preferred==='auto'||available.includes(preferred)?preferred:''
+ }
+ const worker=live?'Working on #'+live.id:jobs.some(j=>j.status==='Queued')?'Queue active':'Idle'
+ const models=!state.ollamaOnline?'Ollama offline':!available.length?'No local models':available.length+' local model'+(available.length===1?'':'s')
+ if(selected&&!job){
+  chatText($('chatPhase'),'Chat unavailable. Choose another conversation.')
+  chatJob=null
+ }else if(job){
+  const initial=!chatJob
+  const follow=initial||$('chatLatest').hidden
+  if(initial){
+   $('chatTurns').replaceChildren(...job.context.map(t=>chatTurn(t)),chatTurn(job,true))
+  }
+  chatText($('chatAuthor'),'Assistant · '+job.model)
+  const answer=$('chatAnswer')
+  if(job.result!==chatJob?.result){
+   if(job.result.startsWith(answer.textContent))answer.append(job.result.slice(answer.textContent.length))
+   else answer.textContent=job.result
+  }
+  const pending=['Queued','Running'].includes(job.status)
+  $('chatCancel').hidden=!pending
+  const phase=job.status==='Running'?(job.result?'Streaming':'Waiting for model'):job.status==='Done'?'Reply ready':job.status
+  const stopped=['Failed','Cancelled'].includes(job.status)
+  chatText($('chatPhase'),'#'+job.id+' · '+phase+(stopped?' · Start a new chat':job.model==='auto'?'':' · '+job.model))
+  chatInput.placeholder=stopped?'Use New to start again':pending?'Draft your next message…':'Write a follow-up…'
+  chatJob=job
+  if(follow)chatBottom()
+ }
+ chatStatus('Worker · '+worker+' · '+models,available.length>0&&state.ollamaOnline)
+}
+$('chatForm').onsubmit=async e=>{
+ e.preventDefault()
+ if($('chatSend').disabled)return
+ const parent=selected,generation=chatGeneration,prompt=chatInput.value
+ chatSending=true;chatInput.readOnly=true;enableChat()
+ $('chatError').textContent=''
+ try{
+  const {id}=await api('queue',{kind:'Ask',parent,prompt:prompt.trim(),model:$('chatModel').value,due:Date.now()})
+  if(chatDraft(chatKey(parent))===prompt)chatDraft(chatKey(parent),'')
+  if(page==='chat'&&generation===chatGeneration){
+   chatInput.value=''
+   go('chat-'+id)
+  }
+ }catch(err){
+  if(page==='chat'&&generation===chatGeneration)$('chatError').textContent=err.message+' Check recent chats before retrying.'
+ }finally{chatSending=false;chatInput.readOnly=false;enableChat()}
+}
+$('chatCancel').onclick=async()=>{
+ const id=selected
+ if(!id||!confirm('Cancel #'+id+' and discard its partial response?'))return
+ $('chatCancel').disabled=true
+ try{await api('cancel',{id});await refresh();chatInput.focus()}
+ catch(err){$('chatError').textContent=err.message}
+ finally{$('chatCancel').disabled=false}
+}
+
 function navigate(){
  if(location.hash==='#main'){$('main').focus();return}
  drawer(false)
- const key=location.hash.slice(1),id=/^task-\d+$/.test(key)?Number(key.slice(5)):null
+ const key=location.hash.slice(1)
+ const compact=/^chat(?:-([1-9]\d*))?$/.exec(key)
+ $('compact').hidden=!compact
+ document.querySelector('.layout').hidden=document.querySelector('.bar').hidden=!!compact
+ document.querySelector('.skip').hidden=!!compact
+ if(compact){
+  page='chat';selected=Number(compact[1])||null
+  activeJob=null;$('offline').hidden=true
+  enterChat();refresh();return
+ }
+ const id=/^task-\d+$/.test(key)?Number(key.slice(5)):null
  page=['repository','models'].includes(key)?key:'workspace'
  for(const name of ['workspace','repository','models'])$(name).hidden=page!==name
  for(const el of $('tabs').children){
@@ -54,7 +220,7 @@ document.querySelector('.skip').onclick=e=>{e.preventDefault();$('main').focus()
 $('back').onclick=()=>go('workspace')
 $('new').onclick=()=>{go('workspace');setTimeout(()=>$('prompt').focus(),40)}
 window.addEventListener('keydown',e=>{
- if($('guide').open)return
+ if(page==='chat'||$('guide').open)return
  if(e.key==='Escape'&&!$('shade').hidden){$('closeRail').click();return}
  if(e.ctrlKey&&e.key.toLowerCase()==='k'){e.preventDefault();$('new').click()}
  if(e.ctrlKey&&e.key==='Enter'&&e.target===$('question')){e.preventDefault();$('reply').requestSubmit();return}
@@ -467,6 +633,14 @@ async function refresh(){
  try{
   const state=await api('state')
   if(ticket!==turn)return
+  if(page==='chat'){
+   cache=state
+   const item=state.jobs.find(j=>j.id===selected&&j.kind==='Ask')
+   const settled=item&&chatJob?.id===item.id&&chatJob.status===item.status&&!['Running','Queued'].includes(item.status)
+   const job=item&&(settled?chatJob:await api('job/'+selected))
+   if(ticket===turn)renderChat(state,job)
+   return
+  }
   const params=updateState(state)
   if(selected){
    const job=state.jobs.find(j=>j.id===selected)
@@ -476,11 +650,13 @@ async function refresh(){
   }
  }catch(e){
   if(ticket!==turn)return
+  if(page==='chat'){chatStatus('Worker disconnected · Retrying…',false);return}
   $('health').classList.remove('online');$('health').textContent='Disconnected';online=[];enable()
   $('offline').hidden=false;$('offline').textContent='Connection interrupted. Reopen Workshop if the worker has stopped. Retrying…'
   console.error('Workshop refresh',e.message)
  }finally{
-  if(ticket===turn)timer=setTimeout(refresh,document.hidden?10000:cache?.live?900:3000)
+  const streaming=page==='chat'&&selected&&(!chatJob||['Running','Queued'].includes(chatJob.status))
+  if(ticket===turn)timer=setTimeout(refresh,document.hidden?10000:streaming?750:cache?.live?900:3000)
  }
 }
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()})

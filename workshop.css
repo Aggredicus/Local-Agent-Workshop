@@ -183,3 +183,36 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 html:not([data-preview]) .previewOnly,[data-preview] .standardOnly{display:none!important}
 [data-preview] .brand{color:var(--accent)}
 .previewNote{border-left:3px solid var(--accent);padding:8px 14px;background:#142725;overflow-wrap:anywhere}
+
+/* Compact chat keeps the composer in reach while only the transcript scrolls. */
+#popChat{margin-left:auto;padding:5px 9px;font-size:13px;min-height:33px;white-space:nowrap}
+#compact{display:grid;grid-template-rows:auto minmax(105px,1fr) auto;height:100dvh;max-width:760px;margin:auto;scrollbar-gutter:auto;background:var(--bg)}
+#compact header,#chatForm{background:var(--surface);padding:12px 16px;min-width:0}
+#compact header{border-bottom:1px solid var(--line)}
+#compact h1{display:flex;align-items:center;gap:9px;margin:0 auto 0 0;font-size:18px;letter-spacing:-.4px}
+#compact a{color:var(--accent);font-size:14px;font-weight:550}
+#compact a:hover{text-decoration:underline}
+#compact button:not(.primary){min-height:34px;padding:5px 9px}
+#chatHealth,#chatPhase,#chatHint{font:13px/1.5 'Segoe UI',sans-serif;color:var(--muted);overflow-wrap:anywhere}
+#chatHealth{margin:6px 0 9px}
+#chatHealth:before{content:"";display:inline-block;background:#f2c174;width:7px;height:7px;border-radius:50%;margin:0 7px 1px 0}
+#chatHealth.ready:before{background:var(--accent)}
+#compact select{padding:8px;font-size:14px;text-overflow:ellipsis}
+#chatHistory{width:100%}
+#chatLog{overflow:auto;min-width:0;padding:16px;overflow-wrap:anywhere;scrollbar-gutter:stable;overscroll-behavior:contain}
+#chatLog:focus-visible{outline-offset:-4px}
+#chatWelcome{padding:clamp(0px,5vh,50px) 4px 0}
+#chatWelcome h2{font-size:21px;margin-top:4px}
+#chatTurns article{margin:0 0 20px}
+#chatTurns .question{background:#153530;border:1px solid #285047;color:#e3fbf5;border-radius:14px 14px 3px 14px;margin:0 0 14px auto;padding:10px 14px;width:fit-content;max-width:94%}
+#chatTurns .question,#chatTurns .response{white-space:pre-wrap;tab-size:2;line-height:1.6}
+#chatTurns strong{display:block;margin-bottom:6px;font-size:13px;color:var(--accent)}
+#chatForm{border-top:1px solid var(--line)}
+#chatForm .line{flex-wrap:nowrap}
+#chatPhase{flex:1}
+#chatError{color:#ffb7a4;font-size:14px;overflow-wrap:anywhere}
+#chatLabel{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;min-width:0;margin:0}
+#chatInput{min-height:60px;height:clamp(64px,13dvh,130px);margin:8px 0 10px;padding:10px 12px;resize:none;font:16px/1.45 'Segoe UI',sans-serif}
+#chatModel{flex:1}
+#chatHint{display:block;margin-top:6px}
+@media(max-height:540px),(max-width:360px){#compact header,#chatForm,#chatLog{padding:8px 10px}#chatHealth{margin:4px 0}#chatWelcome{padding-top:4px}}

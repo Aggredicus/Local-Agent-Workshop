@@ -2,6 +2,16 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
+## Compact local chat
+
+In a build containing this change, choose **Compact chat** on the worker bar. Chrome is asked for a 420 × 680 window. Position it beside your editor. If the browser blocks the popup, the current tab switches to the compact view. You can also use `/#chat` on the same worker origin. This is an ordinary browser window with no always-on-top behavior, desktop access or global hotkeys.
+
+- Opening from an Ask task brings that turn into the window. Otherwise choose an Ask turn in **Resume conversation** or begin a new one. **Full view** opens the selected task in the same window. Earlier turn links let you branch. New turns are saved in the existing local queue in plain text.
+- Type in the focused composer. Enter adds a line. Ctrl+Enter sends one message. Tab and Shift+Tab move between controls. Focus the transcript to use Home, End or Page Up. Scroll up to pause following streamed text, then choose **Latest**. Cancel requires confirmation and discards the partial reply.
+- Choose Auto or an installed text model. The header distinguishes worker connectivity from model availability. During generation you can draft the next message. Send stays disabled until the current turn succeeds and a model is available. A missing model selection is preserved until you change it or it returns.
+- Context uses the worker's limit of four earlier turns and 9,000 characters. The transcript shows those excerpts and the current answer as plain text. Drafts are separate from Workspace and stored per turn in this tab's session. Closing the window can discard them. Use the full workspace for projects, reviews and approvals.
+- For isolated verification in the compact worktree run `node test-preview.mjs` without `--live` using the existing dependencies, Studio bundle and Chrome. This exercises the popup against a temporary worker and mock model on 17594 and 17596, including staged streaming, reload, model loss, reconnection, cancellation and an axe scan. Leave any existing workers on 17461 and 17462 alone. The compact branch is not automatically deployed to either one.
+
 ## Side-by-side Windows preview from this checkout
 
 Use PowerShell in the checkout. Leave installed LAW running. The preview uses **http://127.0.0.1:17462/** exclusively. Use the preview launcher for all three commands. The ordinary launcher and `npm start` still target installed data on 17461.
