@@ -27,6 +27,22 @@ for(const id of [1,2]){
  assert.throws(()=>store.review(verdict))
 }
 assert.deepEqual(store.history(profile),[])
+// A separate criterion verdict can precede Git recheck, retry and approval.
+const managed={...summary,managed:true,repo:'Aggredicus/fixture',review:'Pending',candidate:digest(patch)}
+db.prepare("INSERT INTO jobs VALUES(3,'fixture',?,'Done',?)").run(prompt,patch)
+db.prepare('INSERT INTO projects VALUES(3,?,?,?)').run(JSON.stringify(managed),JSON.stringify(project),JSON.stringify(saved))
+const key=store.decision(3).reviewKey
+store.review({id:3,key,answers:['met','met'],edited:false,seconds:13})
+const update=db.prepare('UPDATE projects SET summary=? WHERE id=3')
+for(const extra of [{recheck:'Failed',reviewError:'Retry'}, {recheck:'Passed',commit:'c'.repeat(40),review:'Committed'}]){
+ update.run(JSON.stringify({...managed,...extra}))
+ assert.equal(store.decision(3).reviewKey,key)
+ assert.equal(store.decision(3).decision.accepted,true)
+ assert.equal(store.history(profile)[0].accepted,true)
+}
+update.run(JSON.stringify({...managed,base:'moved'}))
+assert.deepEqual(store.history(profile),[])
+assert.equal(store.decision(3).decision,undefined)
 store.lesson(1,'Keep single counts singular',true)
 assert.equal(store.lessons(project).length,1)
 assert.equal(store.lessons({...project,files:{}}).length,0)
