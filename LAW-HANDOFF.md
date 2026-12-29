@@ -1,6 +1,6 @@
 # Resume local review work
 
-Goal — Follow conversations and improve LAW offline with visible evidence and per-patch approval. Local branch `feat/local-review-flow` starts at `law-next` (31e6855). Inspect with `git status -sb`, `git log -3 --oneline` and `git diff law-next...HEAD --stat`. No push, publish, installs or desktop update.
+Goal — Follow conversations and improve LAW offline with visible evidence and per-patch approval. Local branch `feat/local-review-flow` starts at `law-next` (31e6855). Inspect with `git status -sb`, `git log -4 --oneline` and `git diff law-next...HEAD --stat`. No push, publish, installs or desktop update.
 
 Worker milestone — server.mjs and continuity.mjs keep ordinary managed proposals pending in SQLite. Approval checks the candidate and local base, reruns the profile and uses the existing atomic Git receipt. Decline keeps the evidence. Dependent tasks wait for review. Snapshot, lesson and separately authorized overnight paths remain distinct.
 
@@ -12,6 +12,8 @@ Iteration milestone — server.mjs adds the original test profile and check outc
 
 Verified — Windows `npm.cmd run check` passed in a disposable source copy with existing node_modules, including build, Chrome, accessibility and mobile. Both review smoke modes passed with offline Docker. The final fixture run additionally rejected a stale second proposal after approval advanced law-local. No npm ci or image pull. The live test edited a small synthetic module, not installed LAW. Draft replies are tab-scoped. Old jobs may lack structured checks. Local approval is separate from the existing operator-authorized overnight controller.
 
-Resume — read README.md “Resume and review locally”. Run `node test-review.mjs` for a disposable check. Next priority is a failed fresh-check regression. Use an isolated fixture with an injected failing recheck and assert unchanged Git head, visible error, retained evidence and successful retry only after fresh approval.
+Resume — read README.md “Resume and review locally”. Run `node test-review.mjs` for a disposable check. The final fixture run injected one failing Docker recheck in the temporary worker. Chrome showed the error and log, the Git head stayed unchanged and a second confirmation succeeded. Live mode excludes fault injection.
+
+Next priority — test interruption between Git receipt creation and SQLite recording. Restart a disposable worker with a pending row and its existing receipt. Accept when retry reconciles the same commit without duplicating it and the board displays the recovered revision.
 
 Deferred previous task — change the Repository scan label to Scan public branch in index.html, keeping the scan ID and binding. Verify npm test and Chrome visible text separately.

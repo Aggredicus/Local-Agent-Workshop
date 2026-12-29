@@ -59,7 +59,12 @@ try{
  await integrate(dir,first)
  for(const file of ['delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
  if(!live){mock.listen(17593,'127.0.0.1');await once(mock,'listening')}
- writeFileSync(join(root,'server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593'))
+ let source=readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593')
+ // Inject one failing assertion only in the disposable review container.
+ // The retry and all live checks use the unchanged candidate.
+ if(!live)source=source.replace('let reviewing=null','let reviewing=null,failOnce=true')
+  .replace('await testProject(files,s.profile,signal)',"await testProject(failOnce?(failOnce=false,{...files,'test.mjs':'throw Error(\\'fixture recheck failure\\')'}):files,s.profile,signal)")
+ writeFileSync(join(root,'server.mjs'),source)
  await start()
  const scan=await api('project-scan',{...q,managed:true,offline:true})
  assert.equal(scan.base,first)
@@ -118,6 +123,15 @@ try{
  page.once('dialog',dialog=>dialog.dismiss())
  await page.click('#approve')
  assert.equal((await openGit(data,q)).base,first)
+ if(!live){
+  page.once('dialog',dialog=>dialog.accept())
+  await page.click('#approve')
+  await page.waitForFunction(()=>document.querySelector('#reviewState').textContent.includes('Fresh checks failed'))
+  assert.match(await page.innerText('#checks'),/Recheck failed/)
+  assert.match(await page.textContent('#runLog'),/fixture recheck failure/)
+  assert.equal((await openGit(data,q)).base,first)
+  assert.equal(await pending(id),candidate)
+ }
  page.once('dialog',dialog=>dialog.accept())
  await page.click('#approve')
  await page.waitForFunction(()=>document.querySelector('#milestone').textContent.startsWith('Committed'),null,{timeout:165000})
