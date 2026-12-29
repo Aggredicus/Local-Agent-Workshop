@@ -28,6 +28,7 @@
 <div class="page" id="workspace">
 <div id="compose">
 <div class="eyebrow">Workspace</div>
+<div id="resume" hidden></div>
 <h1>New task</h1>
 <form id="form" class="panel">
 <div class="line"><nav id="modes" aria-label="Task type"></nav><select id="model" aria-label="Local model"><option value="auto">Auto · task routing</option></select></div>
@@ -49,6 +50,11 @@
 <div class="line"><button id="back" data-icon="back">Workspace</button><span class="grow"></span><button id="pin" data-icon="star">Save</button><button id="reuse" data-icon="edit">Edit &amp; rerun</button></div>
 <div class="line"><h1 id="title">Task</h1><span id="state" class="badge"></span><button hidden id="cancel" class="danger">Cancel task</button></div>
 <p id="info"></p><nav id="links" aria-label="Related turns"></nav>
+<details id="thread" class="panel" hidden><summary id="threadTitle">Conversation</summary><div id="turns"></div></details>
+<div id="trail" class="panel" hidden>
+<div class="line"><h2 id="milestone"></h2><span class="grow"></span><small id="suite"></small></div>
+<div id="checks" class="line"></div><p id="changed"></p>
+</div>
 <details id="details" class="panel"><summary>Original request</summary><pre id="request"></pre></details>
 <section class="panel answer">
 <div class="line"><h2 id="resultHeading">Response</h2><span class="grow"></span><button id="raw" hidden>Plain text</button><button hidden id="copy" data-icon="copy">Copy</button></div>
@@ -58,6 +64,11 @@
 <section class="panel" id="runReport" hidden>
 <h2>Run report</h2><p id="runSummary"></p>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
+<div id="decision" hidden>
+<p>Check the diff and evidence above. Approval reruns the selected tests and commits only to LAW’s local Git branch. Publication and lesson approval are separate.</p>
+<div class="line"><button class="primary" id="approve">Recheck &amp; commit locally</button><button id="decline">Decline patch</button></div>
+<p id="reviewState" role="status"></p>
+</div>
 <button id="reportFile">Export report</button>
 <div id="learn" hidden><hr><h2>Review a lesson</h2>
 <p id="finding"></p>
@@ -68,7 +79,7 @@
 <label for="question">Continue this conversation</label>
 <textarea id="question" required maxlength="5000" placeholder="Ask a follow-up about this answer…"></textarea>
 <div class="line"><select id="replyModel" aria-label="Follow-up model"></select><button id="sendReply" class="primary" data-icon="send">Send follow-up</button></div>
-<p>Includes up to four earlier turns, limited to 9,000 characters. Long messages may be shortened.</p>
+<p>Ctrl + Enter to send. Drafts stay in this tab. Includes up to four earlier turns, limited to 9,000 characters. Long messages may be shortened.</p>
 </form>
 <div id="opinion" hidden class="panel"><div class="line"><h2>Second opinion</h2><span class="grow"></span><select id="critic" aria-label="Review model"></select><button id="review">Queue review</button></div></div>
 </section>
@@ -92,7 +103,7 @@
 <div class="line"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
 <p>Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
 <div class="line"><button id="localGit" class="primary">Open local Git</button><button id="syncGit">Connect or refresh GitHub</button></div>
-<p>Connect once per public branch to save Git history. Local Git tasks commit after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
+<p>Connect once per public branch to save Git history. Local Git tasks pause for review after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
 <div id="gitInfo" hidden><p id="distance"></p><pre id="commits"></pre><button id="publishGit">Publish review branch</button><p id="publishState" role="status"></p></div>
 <h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
 <p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>

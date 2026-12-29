@@ -29,7 +29,7 @@ async function api(path,body){
  if(!r.ok)throw Error(result.error)
  return result
 }
-let worker
+let worker,browser
 async function start(){
  worker=spawn(process.execPath,[join(root,'server.mjs')],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
  for(let i=0;i<60;i++){
@@ -100,13 +100,33 @@ try{
   await assert.rejects(decide('approve',{id:second,candidate:other}),/pending patch/)
   assert.equal((await openGit(data,q)).base,first)
  }
- const {commit}=await decide('approve')
+ const {chromium}=await import('playwright-core')
+ browser=await chromium.launch({channel:'chrome',headless:true})
+ const page=await browser.newPage({viewport:{width:390,height:844}})
+ page.on('pageerror',e=>console.error(e.message))
+ await page.goto(base)
+ await page.click('#resume a')
+ await page.waitForSelector('#approve')
+ assert.match(await page.innerText('#checks'),/Baseline failed/)
+ assert.match(await page.innerText('#changed'),/a\.mjs/)
+ assert.match(await page.innerText('#result'),/value = 2/)
+ assert.equal(await page.evaluate(()=>document.body.scrollWidth<=innerWidth),true)
+ page.once('dialog',dialog=>dialog.dismiss())
+ await page.click('#approve')
+ assert.equal((await openGit(data,q)).base,first)
+ page.once('dialog',dialog=>dialog.accept())
+ await page.click('#approve')
+ await page.waitForFunction(()=>document.querySelector('#milestone').textContent.startsWith('Committed'),null,{timeout:165000})
+ assert.equal(await page.isVisible('#approve'),false)
+ assert.match(await page.innerText('#checks'),/Recheck passed/)
+ const {commit}=(await api('job/'+id)).project
  assert.equal((await openGit(data,q)).base,commit)
  assert.equal(await run(['diff','--name-only',first,commit]),'a.mjs')
  assert.equal((await api('job/'+id)).project.recheck,'Passed')
  await assert.rejects(decide('approve'),/pending patch/)
  console.log('Review, restart, scoped local commit and replay checks passed with Docker and '+(live?'local Ollama':'fixture model'))
 }finally{
+ await browser?.close()
  await stop()
  mock.close()
  rmSync(root,{recursive:true,force:true,maxRetries:3})
