@@ -1,9 +1,14 @@
-# Continue LAW development
+# Desktop integration and review
 
-Next task — Show the scheduled start time and predecessor status on each queued project card. Use app.js and workshop.css. Use existing queue data without new requests. Keep controls keyboard accessible and avoid horizontal overflow.
+Objective - reconcile local review, compact chat, bounded workers, Docker readiness, evidence, the recovered desktop and RC3. Preserve local Git and existing data. Freefall remains a design in docs/recursive-improvement/FREEFALL.md.
 
-Acceptance — Distinguish a future start, a waiting predecessor and a runnable task. Preserve existing status, links and start controls. Verify at 390px and desktop widths. Run npm test in the offline project and npm run check in a full checkout.
+Paths - app.js, index.html, workshop.css, server.mjs, project.mjs, continuity.mjs, package.json, test-*.mjs, README.md and the offline roadmap. RC3 supplies the newer release, consent, scope, diagnostics, phone and package code. Keep the reviewed local commit flow and worker receipt checks. A criterion verdict does not grant Git approval. The recovery scan regression is retained.
 
-Completed — LAW generated the source count summary from its offline handoff. The local Git commit 5b3063f passed npm test, was independently checked in Chrome and published to a review branch through LAW with Git Credential Manager. The release follow-up puts rendering after the source guard and covers filtering and invalidation.
+Checks - local Windows Chrome UI and isolated preview passed, including the scan control, keyboard, reconnect, restart and accessibility checks. Agent, project, worker restart and delivery fixtures passed. Registry DNS prevented a clean local install. Existing dependencies matched the lockfile versions. Docker Desktop was unavailable, and local Git file transport was blocked by the sandbox. Require Windows and pinned Docker CI on the integrated head before promotion.
 
-Continuity — Open local Git for offline work. Refresh GitHub before publishing and inspect all outgoing changes. Review publication requires Git Credential Manager on this device. Merge via a regular merge commit to preserve ancestry and refresh again. Private projects, arbitrary shell commands, dependency installation and automatic conflict resolution are outside this workflow.
+Next - check the full CI results, review any failures, then exercise the desktop permission and input boundaries with regression tests. Accept only if a stale patch cannot commit, review retains its original task, and untrusted inputs cannot trigger external writes. No live model, phone, customer migration, installer or interrupted power test has been performed here. Preserve the preview designation.
+
+
+Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.
+
+Verdicts - evidence.mjs and test-evidence.mjs preserve the original task and evidence across rechecks and commits. Checked the changed fields against server.mjs. Verify failed retry, committed review and stale-base rejection in CI before promotion.

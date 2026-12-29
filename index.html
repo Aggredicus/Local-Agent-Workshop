@@ -12,7 +12,7 @@
 </nav>
 <div class="utility"><span id="health">Connecting</span><button id="help" aria-label="Help and keyboard shortcuts" data-icon="help"></button></div>
 </header>
-<div id="offline" role="alert" hidden></div>
+
 <div class="layout">
 <aside id="rail">
 <button class="primary" id="new" data-icon="plus">New task <kbd>Ctrl K</kbd></button>
@@ -24,24 +24,31 @@
 </aside>
 <button id="shade" aria-label="Close history drawer" hidden></button>
 <main id="main" tabindex="-1">
-<div class="line subbar"><button class="mobile" id="openRail" data-icon="menu">History</button><span id="activity">Checking worker…</span><button id="follow" hidden>View task</button><a id="download" href="#models" hidden></a></div>
+<div class="line subbar"><button class="mobile" id="openRail" data-icon="menu">History</button><span id="activity">Checking worker…</span><button id="popChat" data-icon="send" title="Open compact chat in a separate window" aria-label="Compact chat (opens a new window)">Compact chat</button><button id="pause" hidden title="The current task continues. Pause persists after restart.">Pause queue</button><button id="follow" hidden>View task</button><a id="download" href="#models" hidden></a></div>
+<div id="offline" role="alert" hidden></div>
 <div class="page" id="workspace">
 <div id="compose">
-<div class="eyebrow">Workspace</div>
-<h1>New task</h1>
+<div class="line hero"><h1>New task</h1><a href="#repository" class="branchLink" data-icon="branch">Work on a repository</a></div>
 <form id="form" class="panel">
+<p class="previewOnly previewNote">Isolated preview with private tasks and Git history</p>
+<div id="resumeTasks" hidden></div>
+<div class="agentBar">
+<div id="agents" role="group" aria-label="Agent session"></div>
+<div class="line"><button type="button" id="parallel" aria-pressed="false">Parallel Asks</button><small id="scheduler"></small></div>
+<small>New tasks start fresh. Reply from history to continue a thread. Parallel mode resets on restart.</small>
+</div>
 <div class="line"><nav id="modes" aria-label="Task type"></nav><select id="model" aria-label="Local model"><option value="auto">Auto · task routing</option></select></div>
 <label for="prompt" id="hint"></label>
 <textarea id="prompt" maxlength="5000" required aria-label="Task instructions" spellcheck="true"></textarea>
 <div class="line"><button type="button" id="options" aria-controls="additional" aria-expanded="false" data-icon="sliders">Options</button><small id="count"></small><span class="grow"></span><kbd>Ctrl Enter</kbd><button class="primary" id="go" disabled data-icon="send">Queue task</button></div>
-<div id="additional" hidden><div class="line"><label>Run at · local time<input id="due" type="datetime-local"></label><label>Look up an npm package<input id="pkg" placeholder="e.g. three" maxlength="150"></label></div><p>Leave the time blank to run now. Only the package name goes to npm.</p></div>
+<div id="additional" hidden><div class="line"><label>Run at · local time<input id="due" type="datetime-local"></label><label class="standardOnly">Look up an npm package<input id="pkg" placeholder="e.g. three" maxlength="150"></label></div><p class="standardOnly">Leave the time blank to run now. Only the package name goes to npm.</p></div>
 <div id="error" role="alert"></div>
 </form>
-<div class="line intro"><h2>Quick starts</h2><small>Editable templates</small></div>
+<div class="line intro"><h2>Quick starts</h2></div>
 <div class="templates">
 <button data-template="Review"><i data-icon="code"></i><strong>Review a change</strong><span>Find bugs and missing tests</span></button>
 <button data-template="Plan"><i data-icon="list"></i><strong>Plan a feature</strong><span>Break an idea into steps</span></button>
-<a href="#repository"><i data-icon="branch"></i><strong>Continue from Codex</strong><span>Turn a handoff into a patch</span></a>
+<a href="#repository"><i data-icon="branch"></i><strong>Open a project</strong><span>Resume from Git or a handoff</span></a>
 </div>
 <p class="privacy" data-icon="shield">Saved on this PC in plain text. Keep secrets out of prompts.</p>
 </div>
@@ -49,6 +56,11 @@
 <div class="line"><button id="back" data-icon="back">Workspace</button><span class="grow"></span><button id="pin" data-icon="star">Save</button><button id="reuse" data-icon="edit">Edit &amp; rerun</button></div>
 <div class="line"><h1 id="title">Task</h1><span id="state" class="badge"></span><button hidden id="cancel" class="danger">Cancel task</button></div>
 <p id="info"></p><nav id="links" aria-label="Related turns"></nav>
+<details id="thread" class="panel" hidden><summary id="threadTitle">Conversation</summary><div id="turns"></div></details>
+<div id="trail" class="panel" hidden>
+<div class="line"><h2 id="milestone"></h2><span class="grow"></span><small id="suite"></small></div>
+<div id="checks" class="line"></div><p id="changed"></p>
+</div>
 <details id="details" class="panel"><summary>Original request</summary><pre id="request"></pre></details>
 <section class="panel answer">
 <div class="line"><h2 id="resultHeading">Response</h2><span class="grow"></span><button id="raw" hidden>Plain text</button><button hidden id="copy" data-icon="copy">Copy</button></div>
@@ -56,66 +68,107 @@
 <div class="line"><a id="studio" class="primary" hidden href="/studio.html">Open in 3D Studio ↗</a><button hidden id="diff">Download patch</button><button hidden id="handoff" data-icon="download">Export handoff</button></div>
 </section>
 <section class="panel" id="runReport" hidden>
-<h2>Run report</h2><p id="runSummary"></p>
+<div class="line"><h2>Run report</h2><button id="replan">Replan project</button></div>
+<p id="outcome" role="status"></p><ol id="criteriaResults"></ol>
+<div id="verdict" hidden>
+<p>Review the patch above. Your decision stays on this PC and does not apply or publish code.</p>
+<div class="line"><label>Manual code edits<select id="edited"><option value="">Choose…</option><option value="no">None needed</option><option value="yes">Corrections needed</option></select></label>
+<label>Review time in seconds<input type="number" id="seconds" min="1" max="86400" step="1"></label>
+<button id="recordReview">Save review</button></div></div>
+<p id="runSummary"></p><div id="checkList"></div>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
-<button id="reportFile">Export report</button>
+<div id="decision" hidden>
+<p>Check the diff and evidence above. Approval reruns the selected tests and commits only to LAW’s local Git branch. Publication and lesson approval are separate.</p>
+<div class="line"><button class="primary" id="approve">Recheck &amp; commit locally</button><button id="decline">Decline patch</button></div>
+<p id="reviewState" role="status"></p>
+</div>
+<div class="line"><button id="reportFile">Export report</button><button id="iterate" hidden>Prepare next iteration</button></div>
 <div id="learn" hidden><hr><h2>Review a lesson</h2>
 <p id="finding"></p>
-<label>Guidance for future runs of this repository and test profile<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>
+<label>Guidance for matching source and profile · expires after 30 days<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>
 <div class="line"><button id="keepLesson">Approve lesson</button><button id="dropLesson">Disable</button></div>
 <p id="lessonState" role="status"></p></div></section>
 <form id="reply" hidden class="panel">
 <label for="question">Continue this conversation</label>
 <textarea id="question" required maxlength="5000" placeholder="Ask a follow-up about this answer…"></textarea>
 <div class="line"><select id="replyModel" aria-label="Follow-up model"></select><button id="sendReply" class="primary" data-icon="send">Send follow-up</button></div>
-<p>Includes up to four earlier turns, limited to 9,000 characters. Long messages may be shortened.</p>
+<p>Ctrl + Enter to send. Drafts stay in this tab. Includes up to four earlier turns, limited to 9,000 characters. Long messages may be shortened.</p>
 </form>
 <div id="opinion" hidden class="panel"><div class="line"><h2>Second opinion</h2><span class="grow"></span><select id="critic" aria-label="Review model"></select><button id="review">Queue review</button></div></div>
 </section>
 </div>
 <section id="repository" class="page" hidden>
-<div class="eyebrow">Repository</div><h1>Continue from Codex</h1>
-<p>Plan work locally, test changes and review commits before sharing.</p>
-<section class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div><div id="board"></div></section>
+<div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
+<section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
+<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div></div><div id="board"></div></section>
 <div id="resume" class="panel">
-<h2>1. Choose the source</h2>
-<label>Import a LAW handoff · optional<input type="file" accept=".json" id="packet"></label>
-<div class="line"><label>Repository<input id="repo" value="Aggredicus/Local-Agent-Workshop"></label><label>Branch<input id="branch" value="law-next"></label></div>
-<label>File path · 12,000 characters maximum<input id="path" placeholder="router.mjs"></label>
-<p>Preview sends the repository, branch and path to GitHub. The queued snapshot stays on this PC.</p>
-<button id="inspect" data-icon="code">Preview pinned file</button>
-<p id="notice" role="status"></p><pre id="preview"></pre>
-<hr><h2>2. Describe the task</h2>
-<label>Task and acceptance criteria<textarea id="objective" maxlength="5000" placeholder="Paste a Codex handoff or describe the change and expected behavior."></textarea></label>
-<div class="line"><select id="repoModel" aria-label="Patch model"></select><button id="queueEdit" class="primary" disabled>Queue single-file patch</button></div>
-</div><div class="panel" id="automation">
-<div class="line"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
-<p>Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
-<div class="line"><button id="localGit" class="primary">Open local Git</button><button id="syncGit">Connect or refresh GitHub</button></div>
-<p>Connect once per public branch to save Git history. Local Git tasks commit after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
+<div class="line"><h2>Project source</h2><button id="importPacket" data-icon="download">Import handoff</button></div>
+<input type="file" accept=".json" id="packet" hidden>
+<div class="previewOnly"><h2>Local project</h2><button id="checkoutCopy" class="primary">Open checkout copy</button></div>
+<div class="setup standardOnly">
+<div class="line"><span>Check this PC before your first project or an offline session.</span><button id="checkSetup" aria-controls="setupResults">Check setup</button></div>
+<div id="setupResults" role="status" aria-live="polite"></div>
+<div id="prepareImage" hidden><code id="pullImage"></code><button id="copyImage">Copy command</button></div>
+</div>
+<div class="startPaths standardOnly">
+<section><h3>From this PC</h3><p>Start with a trusted Git folder. Uncommitted work stays in place. No publication.</p><button id="pickFolder" class="primary">Choose Git folder</button></section>
+<section><h3>First time here?</h3><p>Repair a count formatter and review its tests. No personal files needed.</p><button id="sample">Try a sample repair</button></section>
+</div>
+<h3>Reopen a project or connect to GitHub</h3>
+<div class="line"><label>Repository name or local ID<input id="repo" value="Aggredicus/Local-Agent-Workshop" placeholder="owner/repository" spellcheck="false"></label><label>Branch<input id="branch" value="law-next" spellcheck="false"></label></div>
+<button id="approveRepo" class="standardOnly" hidden>Approve repository on this PC</button>
+<div class="sourceChoices">
+<section><h3>Local Git</h3><p>Review passing changes before committing on a separate local branch. Publishing requires approval.</p>
+<div class="line"><button id="localGit" class="primary">Open local Git</button><button class="standardOnly" id="syncGit">Connect or refresh GitHub</button></div></section>
+<section><h3>Patch only</h3><p>Test changes and download a diff. Your Git history stays untouched.</p>
+<div class="line"><button id="cached">Open offline snapshot</button><button class="standardOnly" id="scan">Scan public branch</button></div></section>
+</div>
+<p id="scanStatus" role="status"></p>
 <div id="gitInfo" hidden><p id="distance"></p><pre id="commits"></pre><button id="publishGit">Publish review branch</button><p id="publishState" role="status"></p></div>
-<h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
-<p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>
-<button id="resumeLaw" hidden>Load committed handoff into task</button><p id="scanStatus" role="status"></p>
+<details class="standardOnly" id="single"><summary>Preview one file without Docker</summary>
+<label>File path · up to 12,000 characters of source<input id="path" placeholder="router.mjs"></label>
+<p>Preview sends the repository, branch and path to GitHub.</p>
+<button id="inspect" data-icon="code">Preview pinned file</button>
+<pre id="preview"></pre></details>
+<p id="notice" role="status"></p>
+</div>
+<div class="panel" id="automation">
+<div class="line"><h2>Task and checks</h2><select id="repoModel" aria-label="Project model"></select></div>
+<button id="resumeLaw" hidden>Load committed handoff</button>
+<label for="objective">What should change? Include file names and how to verify the result.</label>
+<textarea id="objective" maxlength="5000" placeholder="Describe the change or paste a handoff…"></textarea>
+<button id="queueEdit" hidden class="primary" disabled>Queue single-file patch</button>
 <div id="scopePanel" hidden>
-<p id="fileSummary" aria-live="polite"></p>
+<h3>Edit scope</h3><p id="fileSummary" aria-live="polite"></p>
 <label id="chain" hidden>Start from a preceding local task<select id="afterTask"></select></label>
+<div id="scopeChoice" hidden><p id="scopeMessage" role="status"></p><button id="useNamed">Select named files</button></div>
 <label>Filter paths and symbols<input type="search" id="pathsFilter" placeholder="Search source, functions and tests"></label>
-<div id="fileList"></div><p id="targetCount"></p>
+<div id="fileList"></div><div class="line"><p id="targetCount" aria-live="polite"></p><button id="clearFiles">Clear selection</button></div>
+<label>New root file · optional, uses one slot<input id="createPath" maxlength="68" placeholder="formatter.js" spellcheck="false"></label>
+<label class="tick"><input type="checkbox" id="allTargets">Require a change to every selected file</label>
+<hr><h3>Verification and schedule</h3>
 <div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
-<label>Required text in at least one target · optional<input type="text" id="expected" maxlength="200"></label>
+<label>What must work? One outcome per line, up to eight<textarea id="criteria" maxlength="1200" placeholder="For example, saving and reopening preserves the selected cell."></textarea></label>
+<details class="requirements"><summary>Verify a browser action · optional</summary>
+<p>For a static page, check that clicking a control changes visible text at phone and desktop widths. Requires the local law-action:1 image described in README.</p>
+<label>HTML file | button ID | result ID | exact new text<input id="action" maxlength="400" placeholder="index.html | archive | status | Archived"></label></details>
+<label>Required source text · optional<input type="text" id="expected" maxlength="200"></label>
 <label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
-<label class="tick"><input type="checkbox" id="allTargets" checked>Require a change to every selected file</label>
-<label class="tick"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>
+
+<label class="tick standardOnly"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>
+<label class="tick" id="trialLabel" hidden><input type="checkbox" id="useTrial">Use the adopted technique with the evaluated model and node --test</label>
 <div id="priorNotes"></div>
 <label class="tick"><input type="checkbox" id="useNotes">Include the reviewed lessons shown above</label>
-<p>Requires Docker Desktop in Linux mode and the pinned image in README. The selected tests run in fresh offline containers with no host mounts. Only run code you trust. Two-hour worker limit. No dependency installs, pushes or merges.</p>
+<details class="requirements"><summary>Offline tests and overnight delivery</summary>
+<p>Only run trusted code. Prepare the pinned Linux image in README first. Tests run in Docker without network access, host mounts or dependency installs. Local projects have two hours.</p>
+<p>For LAW maintainers only, an independent backlog item on clean law-next can request one Windows approval for public delivery. Restrict it to app.js, index.html and workshop.css, use npm test and supply new visible text. Choose where automation stops, from a public topic push through a full release and desktop restart.</p></details>
+<p id="scopeNote" role="status"></p>
 <div class="line"><button id="runProject" class="primary" disabled>Queue project</button><button id="planTask" disabled>Save to backlog</button><small id="projectModel"></small></div>
 <p role="alert" id="projectError"></p>
 </div></div>
 </section>
 <section id="models" class="page" hidden>
-<div class="eyebrow">Local runtime</div><h1>Model library</h1>
+<div class="line hero"><h1>Model library</h1><span id="modelCount"></span></div>
 <section class="panel"><h2>Auto preferences</h2>
 <div class="line"><label>Task<select id="prefRole"><option value="project">Project edits</option><option value="coding">Coding &amp; review</option><option value="planning">Planning</option><option value="general">General</option><option value="geometry">3D design</option></select></label>
 <label>First choice<select id="prefModel"></select></label><button id="savePref">Save preference</button></div>
@@ -126,10 +179,39 @@
 <div id="library"></div>
 </section>
 </main></div>
+<main id="compact" aria-label="Compact chat" hidden>
+<header>
+<div class="line"><h1><img src="/mark.svg" alt="" width="25" height="25"><span class="standardOnly">Local chat</span><span class="previewOnly">Preview chat</span></h1>
+<a id="expandChat" href="#workspace">Full view</a><button id="freshChat" data-icon="plus">New</button></div>
+<div id="chatHealth" role="status">Connecting to worker…</div>
+<select id="chatHistory" aria-label="Resume conversation"><option value="">New conversation</option></select>
+</header>
+<section id="chatLog" tabindex="0" aria-label="Conversation">
+<div id="chatWelcome">
+<div class="eyebrow">Ask a local model</div>
+<h2>What are you working on?</h2>
+<p>Paste a snippet or describe a problem. Messages are saved on this PC in plain text.</p>
+<p>Replies include up to four earlier turns within 9,000 characters. Longer turns may be shortened.</p>
+</div>
+<div id="chatTurns"></div>
+</section>
+<form id="chatForm">
+<div class="line"><span id="chatPhase" role="status"></span>
+<button type="button" id="chatLatest" hidden>Latest ↓</button>
+<button type="button" id="chatCancel" class="danger" hidden>Cancel</button></div>
+<div role="alert" id="chatError"></div>
+<label id="chatLabel" for="chatInput">Message</label>
+<textarea id="chatInput" rows="2" required maxlength="5000" aria-describedby="chatHint" placeholder="Ask about your code…"></textarea>
+<div class="line"><select id="chatModel" aria-label="Model for next message"><option value="auto">Auto · local model</option></select>
+<button class="primary" id="chatSend" data-icon="send" aria-keyshortcuts="Control+Enter" disabled>Send</button></div>
+<small id="chatHint">Ctrl + Enter sends · Enter adds a line</small>
+</form>
+</main>
 <dialog id="guide"><form method="dialog"><div class="line"><h2>Using Workshop</h2><button aria-label="Close help" data-icon="x">Close</button></div>
 <p id="runtime"></p><p>One job runs at a time, even after Chrome closes. Keep Windows awake and Ollama running. Reopen Workshop after restarting Windows.</p>
-<p>Use the repository tab to preview source before requesting a patch. Download a handoff to resume work in another tool.</p>
+<p>Open Repository to try the sample repair, select a Git folder or reopen an offline project. Review a checked patch before applying it. Pausing prevents new starts. Cancel a running task separately.</p>
+<p>If an installation is interrupted, see Recovery in README before restarting. Keep your existing folder and private backups.</p>
 <p>Saved tasks and temporary drafts belong to this Chrome profile. Task history is stored in the local SQLite database.</p>
 <p><kbd>Ctrl K</kbd> Open composer &nbsp; <kbd>Ctrl Enter</kbd> Queue draft</p><p><kbd>/</kbd> Search history &nbsp; <kbd>Esc</kbd> Close drawer</p>
 </form></dialog><div id="toast" role="status" hidden></div>
-<script src="/icons.js"></script><script src="/app.js"></script></body></html>
+<script src="/icons.js"></script><script type="module" src="/app.js"></script></body></html>

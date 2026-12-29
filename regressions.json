@@ -1,0 +1,9 @@
+[
+  {
+    "id": "scan",
+    "text": "Scan public branch",
+    "paths": [
+      "index.html"
+    ]
+  }
+]

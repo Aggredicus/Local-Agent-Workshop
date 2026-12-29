@@ -1,3 +1,4 @@
+import {childEnv} from './operator.mjs'
 import {existsSync,readFileSync,openSync,closeSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
@@ -5,7 +6,7 @@ import {spawn} from 'node:child_process'
 import {setTimeout as wait} from 'node:timers/promises'
 const dir=fileURLToPath(new URL('.',import.meta.url))
 const url='http://127.0.0.1:17461'
-const version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
+let version
 async function probe(){
  let response
  try{response=await fetch(url+'/version',{redirect:'error',signal:AbortSignal.timeout(2500)})}
@@ -19,12 +20,19 @@ async function launch(){
  if(major<22||major===22&&minor<13)throw Error('Install Node.js 22.13 or newer.')
  const chrome=['ProgramFiles','ProgramFiles(x86)','LOCALAPPDATA'].map(n=>process.env[n]).filter(Boolean).map(base=>join(base,'Google','Chrome','Application','chrome.exe')).find(path=>existsSync(path))
  if(!chrome)throw Error('Google Chrome is required. No fallback browser will be used.')
- for(const file of ['continuity.mjs','project.mjs','awake.ps1','server.mjs','workshop.css','index.html','app.js','icons.js','studio.html','studio.js','repository.mjs','router.mjs','mark.svg']){
+ for(const file of ['arm.mjs','LAW Overnight.cmd','operator.mjs','evidence.mjs','trials.mjs','phone.mjs','phone.html','phone.css','phone.js','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','server.mjs','workshop.css','index.html','app.js','icons.js','studio.html','studio.js','repository.mjs','router.mjs','mark.svg']){
   if(!existsSync(join(dir,file)))throw Error('Missing '+file+'. Extract the full release or run the source build.')
  }
+ version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
  if(!await probe()){
+  const {recoverPending}=await import('./update.mjs')
+  const restored=recoverPending(dir)
+  if(restored!==undefined){
+   version=JSON.parse(readFileSync(join(dir,'package.json'),'utf8')).version
+   console.log('Verified prior installation. Restored '+restored+' files.')
+  }
   const fd=openSync(join(process.env.LOCALAPPDATA,'LAW-startup.log'),'a')
-  const child=spawn(process.execPath,['server.mjs'],{cwd:dir,detached:true,stdio:['ignore','ignore',fd],windowsHide:true})
+  const child=spawn(process.execPath,['server.mjs'],{env:childEnv(),cwd:dir,detached:true,stdio:['ignore','ignore',fd],windowsHide:true})
   closeSync(fd);child.unref()
   let ready=false
   for(let i=0;i<30;i++){await wait(250);if(await probe()){ready=true;break}}
@@ -32,7 +40,7 @@ async function launch(){
  }
  console.log('Local Agent Workshop '+version+' ready on '+url)
  if(!process.argv.includes('--check')){
-  const window=spawn(chrome,['--app='+url],{detached:true,stdio:'ignore'})
+  const window=spawn(chrome,['--app='+url],{env:childEnv(),detached:true,stdio:'ignore'})
   window.on('error',()=>{console.error('Failed to start Chrome.');process.exitCode=1})
   window.unref()
  }
