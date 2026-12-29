@@ -32,6 +32,11 @@
 <div id="resumeTasks" hidden></div>
 <h1>New task</h1>
 <form id="form" class="panel">
+<div class="agentBar">
+<div id="agents" role="group" aria-label="Agent session"></div>
+<div class="line"><button type="button" id="parallel" aria-pressed="false">Parallel Asks</button><small id="scheduler"></small></div>
+<small>New tasks start fresh. Reply from history to continue a thread. Parallel mode resets on restart.</small>
+</div>
 <div class="line"><nav id="modes" aria-label="Task type"></nav><select id="model" aria-label="Local model"><option value="auto">Auto · task routing</option></select></div>
 <label for="prompt" id="hint"></label>
 <textarea id="prompt" maxlength="5000" required aria-label="Task instructions" spellcheck="true"></textarea>
