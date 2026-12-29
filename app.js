@@ -1,3 +1,4 @@
+const previewMode=document.documentElement.hasAttribute('data-preview')
 const $=id=>document.getElementById(id)
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -44,7 +45,7 @@ function navigate(){
   $('title').textContent='Task #'+id;$('result').replaceChildren();$('info').textContent='';$('waiting').textContent='Loading…'
   for(const name of ['thread','trail','runReport','links','tail','reply','opinion','state','handoff','reuse','pin','studio','details','diff','cancel','raw','copy'])$(name).hidden=true
  }
- $('main').scrollTop=0;document.title='Local Agent Workshop · '+(id?'Task #'+id:page[0].toUpperCase()+page.slice(1))
+ $('main').scrollTop=0;document.title=(previewMode?'LAW Preview · ':'Local Agent Workshop · ')+(id?'Task #'+id:page[0].toUpperCase()+page.slice(1))
  if(cache)historyList()
  refresh()
 }
@@ -430,7 +431,7 @@ function updateState(state){
  const {jobs,free,available,live,sizes}=state
  cache=state
  renderBoard();renderResume()
- $('runtime').textContent='Version '+state.version+' · Local worker PID '+state.pid
+ $('runtime').textContent=(previewMode?'Preview · '+location.host+' · ':'')+'Version '+state.version+' · Local worker PID '+state.pid
  const sig=JSON.stringify([available,sizes])
  if($('model').dataset.key!==sig){
   $('model').dataset.key=sig
@@ -443,7 +444,7 @@ function updateState(state){
  }
  online=available.length?['auto',...available]:[];enable()
  $('offline').hidden=!!online.length
- $('offline').textContent=state.ollamaOnline?'No local models. Choose a download in Models.':'Ollama is offline. Start Ollama to run local tasks.'
+ $('offline').textContent=state.ollamaOnline?(previewMode?'Preview needs an installed local model.':'No local models. Choose a download in Models.'):'Ollama is offline. Start Ollama to run local tasks.'
  $('health').textContent=online.length?'Ollama online':'No models'
  $('health').classList.toggle('online',!!online.length)
  $('capacity').textContent=available.length+' models'
@@ -535,12 +536,20 @@ $('scan').onclick=()=>scanBranch(false)
 $('cached').onclick=()=>scanBranch(true)
 $('localGit').onclick=()=>scanBranch(true,true)
 $('syncGit').onclick=()=>scanBranch(false,true)
-async function scanBranch(offline,managed=false){
+$('checkoutCopy').onclick=()=>{
+ if($('localGit').disabled||projectBusy)return
+ if(!confirm('Open the isolated checkout copy? First use copies the committed HEAD from this checkout into preview storage. Existing preview commits are preserved.'))return
+ expected=null;forget()
+ $('repo').value='Aggredicus/Local-Agent-Workshop'
+ $('branch').value='checkout'
+ scanBranch(true,true,true)
+}
+async function scanBranch(offline,managed=false,checkout=false){
  invalidate()
  const {repo,branch}=target()
  $('scanStatus').textContent=offline?'Reading local snapshot…':'Fetching a clean public snapshot…';$('localGit').disabled=$('syncGit').disabled=$('cached').disabled=$('scan').disabled=true
  try{
-  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline})
+  const result=await api('project-scan',{repo,branch,offline,managed,online:!offline,checkout})
   if(target().repo!==repo||target().branch!==branch)return
   projectIndex=result
   const total=result.files.length
@@ -558,11 +567,11 @@ async function scanBranch(offline,managed=false){
    $('gitInfo').hidden=false
    $('distance').textContent='law-local · '+ahead+' ahead · '+behind+' behind '+branch+' @ '+remoteBase.slice(0,10)+(behind?' · Diverged. Both histories preserved. Resolve via review.':'')
    $('commits').textContent=history||'No unpublished local differences.'
-   $('publishGit').hidden=!ahead
+   $('publishGit').hidden=previewMode||!ahead
    $('publishState').textContent=''
   }
   $('resumeLaw').hidden=!result.handoff
-  $('scanStatus').textContent=(managed?(offline?'Local Git · last known remote · ':'Git refreshed · '):offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
+  $('scanStatus').textContent=(managed?(offline?(previewMode?'Preview Git · ':'Local Git · last known remote · '):'Git refreshed · '):offline?'Offline · branch freshness unknown · ':'Saved · ')+result.base.slice(0,12)+' · '+result.files.length+' indexed text files of '+result.total+' tracked entries. Tests, configuration and sensitive paths are restricted.'
   $('pathsFilter').value='';$('profile').replaceChildren(...result.profiles.map(v=>new Option(v,v)))
   $('scopePanel').hidden=false;$('projectError').textContent=''
   showFiles();showLessons()
@@ -693,7 +702,7 @@ function renderBoard(){
      try{await api('start-plan',{id:r.id});await refresh()}catch(e){notify(e.message)}
     }
     card.append(start)
-    if(r.managed&&r.repo==='Aggredicus/Local-Agent-Workshop'&&r.branch==='law-next'){
+    if(!previewMode&&r.managed&&r.repo==='Aggredicus/Local-Agent-Workshop'&&r.branch==='law-next'){
      const arm=node('button','Authorize overnight')
      arm.onclick=async()=>{
       const selector=prompt('Existing visible element ID for the regression, without #. Review the Windows confirmation to authorize this task.')

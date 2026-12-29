@@ -1,5 +1,4 @@
 import {deliver,validate} from './delivery.mjs'
-import {stageRelease} from './update.mjs'
 import {createHash} from 'node:crypto'
 import {openGit,commitVerified,jobReceipt,publish} from './continuity.mjs'
 import {scan,describe,current,runProject,checkPlan,findings,testProject,diff,acceptance} from './project.mjs'
@@ -13,6 +12,14 @@ import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import os from 'node:os'
 const version=JSON.parse(readFileSync(new URL('package.json',import.meta.url),'utf8')).version
+const server=http.createServer()
+if(process.argv.length>2&&(process.argv.length!==3||process.argv[2]!=='--preview'))throw Error('Unknown worker mode.')
+const preview=process.argv[2]==='--preview'?await (await import('./preview.mjs')).reserve(server).catch(e=>{
+ const error=e.code==='EADDRINUSE'?'Preview port already in use. No worker started.':e.message
+ if(process.send)process.send({error},()=>process.exit(1))
+ else{console.error(error);process.exit(1)}
+ return new Promise(()=>{})
+}):null
 const root=join(process.env.LOCALAPPDATA,'ForgeDesk')
 mkdirSync(root,{recursive:true})
 const db=new DatabaseSync(join(root,'jobs.sqlite'))
@@ -20,7 +27,7 @@ db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT 
 db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)")
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
-const host='127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
+const host=preview?.host||'127.0.0.1:17461', ollama='http://127.0.0.1:11434/api/'
 db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
 const preferences=()=>Object.fromEntries(sql('SELECT * FROM defaults').all().map(r=>[r.role,r.model]))
 const catalog=[
@@ -38,17 +45,18 @@ const catalog=[
  ['gpt-oss:120b',65,'Large reasoning model · benchmark overnight']
 ]
 async function installed(){
- const r=await fetch(ollama+'tags',{signal:AbortSignal.timeout(3000)})
+ const r=await fetch(ollama+'tags',{redirect:'error',signal:AbortSignal.timeout(3000)})
  return (await r.json()).models.filter(m=>!m.remote_model&&!m.remote_host&&!/cloud/i.test(m.name)&&m.size>100000000&&!/embed/i.test(m.name))
 }
 async function ensureLocal(name){
  if(!(await installed()).some(m=>m.name===name))throw Error('Model unavailable locally.')
- const r=await fetch(ollama+'show',{method:'POST',body:JSON.stringify({model:name}),signal:AbortSignal.timeout(15000)})
+ const r=await fetch(ollama+'show',{redirect:'error',method:'POST',body:JSON.stringify({model:name}),signal:AbortSignal.timeout(15000)})
  const info=await r.json()
  if(!r.ok||info.remote_model||info.remote_host||info.capabilities&&!info.capabilities.includes('completion'))throw Error('Choose a local text generation model.')
  return info.capabilities||[]
 }
 function downloads(){
+ if(preview)return null
  try{
   const state=JSON.parse(readFileSync(join(root,'downloads.json'),'utf8'))
   try{process.kill(state.pid,0);state.running=true}catch{state.running=false}
@@ -107,6 +115,7 @@ db.exec("CREATE TABLE IF NOT EXISTS lessons(id INTEGER PRIMARY KEY,repo TEXT,pro
 const lessonsFor=(repo)=>sql('SELECT id,profile,note AS text FROM lessons WHERE repo=? AND enabled=1 ORDER BY id DESC LIMIT 12').all(repo)
 let indexed,scanning=false,awakeProcess,power='off'
 function wake(){
+ if(preview)return
  const needed=sql("SELECT 1 FROM jobs JOIN projects USING(id) WHERE awake=1 AND status IN ('Queued','Running') LIMIT 1").get()
  if(!needed){
   if(awakeProcess)awakeProcess.stdin.end()
@@ -139,6 +148,8 @@ async function repositoryJob(job,signal){
  }
  const checkpoint=({project,...rest})=>sql('UPDATE projects SET progress=? WHERE id=?').run(JSON.stringify(rest),job.id)
  if(summary.delivery){
+  if(preview)throw Error('Delivery disabled in preview.')
+  const {stageRelease}=await import('./update.mjs')
   const night=summary.delivery
   if(!night.integrated&&!night.pr){
    const base=await openGit(root,spec.project,false,signal)
@@ -262,6 +273,7 @@ async function projects(req,send,q){
    scanning=true
    try{
     if(q.managed===true){
+     if(preview&&q.checkout===true)await (await import('./preview.mjs')).checkoutCopy(root,q,AbortSignal.timeout(90000))
      indexed=await openGit(root,q,q.online===true,AbortSignal.timeout(110000))
     }else if(q.offline===true){
      const row=sql('SELECT data FROM offline WHERE repo=? AND branch=?').get(q.repo,q.branch)
@@ -313,7 +325,7 @@ async function projects(req,send,q){
 
 let active,authorizing=false
 async function work(){
- if(active)return
+ if(active||stopping)return
  const installing=sql("SELECT id,summary FROM projects JOIN jobs USING(id) WHERE status='Installing' LIMIT 1").get()
  if(installing){
   if(Date.now()-JSON.parse(installing.summary).delivery.installStarted>180000)sql("UPDATE jobs SET status='Failed',result='Interrupted desktop update. Verify the installed release.' WHERE id=? AND status='Installing'").run(installing.id)
@@ -354,6 +366,7 @@ async function work(){
   }
   let source=''
   if(job.pkg){
+   if(preview)throw Error('Registry lookup disabled in preview.')
    const url='https://registry.npmjs.org/'+encodeURIComponent(job.pkg)+'/latest'
    const r=await fetch(url,{redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
    if(!r.ok)throw Error('npm registry returned '+r.status)
@@ -413,28 +426,33 @@ async function reconcileReviews(){
   catch{console.warn('Local review needs attention for task #'+row.id)}
  }
 }
-let recovery
-const server=http.createServer(async(req,res)=>{
+let recovery,stopping=false
+server.on('request',async(req,res)=>{
  const send=(data,status=200,type='application/json')=>{
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff'})
   res.end(type==='application/json'?JSON.stringify(data):data)
  }
  try{
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return send({},403)
-  if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid})
+  if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,owner:preview.owner,session:preview.session}:{})})
   await recovery
+  if(stopping)return send({error:'Preview closing.'},503)
   if(req.method==='GET'&&['/workshop.css','/mark.svg','/favicon.ico'].includes(req.url)){
    const css=req.url==='/workshop.css'
    return send(readFileSync(new URL(css?'workshop.css':'mark.svg',import.meta.url)),200,css?'text/css':'image/svg+xml')
   }
-  if(req.method==='GET'&&['/','/icons.js','/app.js','/studio.html','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url==='/'?'index.html':req.url.slice(1),import.meta.url)),200,req.url==='/'||req.url==='/studio.html'?'text/html':'text/javascript')
+  if(req.method==='GET'&&['/','/studio.html'].includes(req.url)){
+   const html=readFileSync(new URL(req.url==='/'?'index.html':'studio.html',import.meta.url),'utf8')
+   return send(preview?html.replaceAll('Local Agent Workshop','LAW Preview').replace('<html lang="en">','<html lang="en" data-preview>'):html,200,'text/html')
+  }
+  if(req.method==='GET'&&['/icons.js','/app.js','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url.slice(1),import.meta.url)),200,'text/javascript')
   if(req.headers['x-forge']!=='1')return send({},403)
   if(req.method==='GET'&&req.url==='/state'){
    let inventory=[],ollamaOnline=false
    try{inventory=await installed();ollamaOnline=true}catch{}
    const available=inventory.map(m=>m.name)
    const board=sql("SELECT id,json_extract(summary,'$.review') review,json_extract(summary,'$.repo') repo,json_extract(summary,'$.branch') branch,json_extract(summary,'$.commit') sha,json_extract(summary,'$.after') predecessor,json_extract(summary,'$.delivery.phase') delivery,json_extract(summary,'$.managed') managed FROM projects ORDER BY id DESC").all()
-   return send({board,reviewing,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
+   return send({preview:!!preview,board,reviewing,preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog:preview?[]:catalog,pull,sizes:inventory.map(m=>m.size),live:active?{id:active.id,started:active.started,updated:active.updated,phase:active.phase,chars:active.partial.length}:null,available,free:Math.round(os.freemem()/2**30),jobs:sql('SELECT id,kind,model,substr(prompt,1,80) title,due,status FROM jobs ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM jobs WHERE id=?').get(Number(req.url.slice(5)))||{}
@@ -460,7 +478,22 @@ const server=http.createServer(async(req,res)=>{
   let body=''
   req.setEncoding('utf8')
   for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
-  const {id,kind,model,prompt,pkg='',due}=JSON.parse(body)
+  const input=JSON.parse(body)
+  const {id,kind,model,prompt,pkg='',due}=input
+  if(preview){
+   if(stopping)return send({error:'Preview closing.'},503)
+   if(req.url==='/preview-stop'){
+    if(input.session!==preview.session)return send({error:'Preview session changed.'},409)
+    if(active||scanning||reviewing!==null)return send({error:'Preview busy. Wait for active work to finish.'},409)
+    stopping=true
+    send({pid:process.pid})
+    server.close(()=>{db.close();preview.lock.close();process.exit(0)})
+    return
+   }
+   if(!['/preference','/project-review','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
+      pkg||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
+    return send({error:'Only local operations are available in preview.'},403)
+  }
   if(req.url==='/preference'){
    const {role}=JSON.parse(body)
    if(!['general','planning','coding','geometry','project'].includes(role)||model!==''&&!(await installed()).some(m=>m.name===model))return send({error:'Choose a role and installed model.'},400)
@@ -505,11 +538,14 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){db.exec('ROLLBACK');throw e}
  }catch{send({error:'Could not process request'},400)}
 })
-server.listen(17461,'127.0.0.1',async()=>{
+async function ready(){
  recovery=reconcileReviews()
  await recovery
  db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
  wake()
  setInterval(work,1000)
- setInterval(wake,15000)
-})
+ if(!preview)setInterval(wake,15000)
+ if(preview)process.send?.({owner:preview.owner,pid:process.pid})
+}
+if(preview)await ready()
+else server.listen(17461,'127.0.0.1',ready)

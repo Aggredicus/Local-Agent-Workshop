@@ -11,10 +11,11 @@ import {setTimeout as wait} from 'node:timers/promises'
 import {directory,integrate,openGit} from './continuity.mjs'
 import {git} from './project.mjs'
 
+const preview=process.argv.includes('--preview')
 const live=process.argv.includes('--live')
 const root=mkdtempSync(join(tmpdir(),'law-review-smoke-'))
-const data=join(root,'ForgeDesk')
-const q={repo:'Aggredicus/fixture',branch:'law-next'}
+const data=join(root,preview?'LAW-Preview':'','ForgeDesk')
+const q=preview?{repo:'Aggredicus/Local-Agent-Workshop',branch:'checkout'}:{repo:'Aggredicus/fixture',branch:'law-next'}
 const dir=directory(data,q)
 const model='qwen2.5-coder:7b'
 const mock=http.createServer((req,res)=>{
@@ -32,7 +33,7 @@ async function api(path,body){
 }
 let worker,browser
 async function start(){
- worker=spawn(process.execPath,[join(root,'server.mjs')],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
+ worker=spawn(process.execPath,[join(root,'server.mjs'),...(preview?['--preview']:[])],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
  for(let i=0;i<60;i++){
   if(worker.exitCode!==null)throw Error('Worker exited')
   if((await api('version').catch(()=>null))?.pid===worker.pid)return
@@ -48,19 +49,24 @@ async function stop(){
  }
 }
 try{
- mkdirSync(dir,{recursive:true})
+ if(!preview)mkdirSync(dir,{recursive:true})
+ let cwd=preview?root:dir
  const env={GIT_AUTHOR_NAME:'Fixture',GIT_AUTHOR_EMAIL:'test@localhost',GIT_COMMITTER_NAME:'Fixture',GIT_COMMITTER_EMAIL:'test@localhost'}
- const run=async(args,input)=>(await git(dir,args,input,undefined,env)).toString().trim()
- await run(['init','--bare','--template=','--initial-branch=law-local'])
+ const run=async(args,input)=>(await git(cwd,args,input,undefined,env)).toString().trim()
+ await run(['init',...(preview?[]:['--bare']),'--template=','--initial-branch=law-local'])
  const blob=text=>run(['hash-object','-w','--stdin'],text)
  const a=await blob('export const value = 1\n')
  const test=await blob("import {value} from './a.mjs';import assert from 'node:assert/strict';assert.equal(value,2)\n")
  const tree=await run(['mktree'],'100644 blob '+a+'\ta.mjs\n100644 blob '+test+'\ttest.mjs\n')
  const first=await run(['commit-tree',tree],'Initial')
- await integrate(dir,first)
+ if(preview){
+  await run(['update-ref','HEAD',first])
+  writeFileSync(join(root,'preview.mjs'),readFileSync('preview.mjs','utf8').replaceAll('17462','17592'))
+ }else await integrate(dir,first)
+ cwd=dir
  for(const file of ['delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
  if(!live){mock.listen(17593,'127.0.0.1');await once(mock,'listening')}
- const source=readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593')
+ const source=readFileSync('server.mjs','utf8').replaceAll('17461',preview?'17591':'17592').replaceAll('11434',live?'11434':'17593')
  // Faults exist only in the disposable worker. Live runs never inject them.
  function stageWorker(boundary,code){
   let workerSource=source
@@ -78,7 +84,8 @@ try{
  if(live)stageWorker()
  else stageWorker('  s.commit=await commitVerified(',85)
  await start()
- const scan=await api('project-scan',{...q,managed:true,offline:true})
+ assert.equal(!!(await api('version')).preview,preview)
+ const scan=await api('project-scan',{...q,managed:true,offline:true,checkout:preview})
  assert.equal(scan.base,first)
  const task={...q,managed:true,base:first,offline:true,paths:['a.mjs'],model,profile:'node --test',attempts:2,all:true,expected:'value = 2',prompt:'Change value = 1 to value = 2 in a.mjs. Preserve everything else.'}
  const queue=async extra=>(await api('project-run',{...task,due:Date.now(),...extra})).id
@@ -238,6 +245,14 @@ try{
   assert.equal(next.status,'Planned')
   assert.equal(next.project.base,commit)
   assert.deepEqual(next.project.lessons.map(l=>l.id),enabled?[id]:[])
+ }
+ if(preview){
+  const reopened=await api('project-scan',{...q,managed:true,offline:true,checkout:true})
+  assert.equal(reopened.base,commit)
+  assert.equal((await git(root,['rev-parse','HEAD'])).toString().trim(),first)
+  assert.equal((await git(root,['for-each-ref','refs/law/jobs'])).length,0)
+  assert.equal(await page.isVisible('#publishGit'),false)
+  console.log('Preview branch advanced independently of the disposable checkout')
  }
  console.log('Review, restart, scoped local commit and replay checks passed with Docker and '+(live?'local Ollama':'fixture model'))
 }finally{

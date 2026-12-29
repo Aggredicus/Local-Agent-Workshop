@@ -1,0 +1,127 @@
+// Disposable Windows launcher and browser isolation. --live uses installed local Ollama.
+import assert from 'node:assert/strict'
+import {execFile} from 'node:child_process'
+import {once} from 'node:events'
+import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,rmSync,writeFileSync} from 'node:fs'
+import http from 'node:http'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {DatabaseSync} from 'node:sqlite'
+import {promisify} from 'node:util'
+import {chromium} from 'playwright-core'
+const root=mkdtempSync(join(tmpdir(),'law-preview-test-'))
+const live=process.argv.includes('--live')
+const home=join(root,'LAW-Preview'),installed=join(root,'ForgeDesk')
+const base='http://127.0.0.1:17594'
+const cmd=async action=>{
+ const {stdout}=await promisify(execFile)('cmd.exe',['/d','/c','call "LAW Preview.cmd" '+action],{cwd:root,env:{...process.env,LOCALAPPDATA:root},windowsHide:true,windowsVerbatimArguments:true,timeout:20000})
+ return stdout
+}
+async function request(path,body,headers={}){
+ return fetch(base+'/'+path,{headers:{'X-Forge':'1',...headers},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+}
+const version=async()=> (await request('version')).json()
+let posts=0,browser,running=false
+const foreign=http.createServer((req,res)=>{
+ if(req.method==='POST')posts++
+ res.end(JSON.stringify({app:'Local Agent Workshop',version:'0.5.0-rc.1',pid:process.pid}))
+})
+try{
+ mkdirSync(installed)
+ writeFileSync(join(installed,'jobs.sqlite'),'untouched sentinel')
+ for(const name of ['LAW Preview.cmd','package.json','app.js','index.html','icons.js','mark.svg','workshop.css','studio.html','studio.js','delivery.mjs','regressions.json','continuity.mjs','project.mjs','repository.mjs','router.mjs'])copyFileSync(name,join(root,name))
+ writeFileSync(join(root,'preview.mjs'),readFileSync('preview.mjs','utf8').replaceAll('17462','17594'))
+ writeFileSync(join(root,'server.mjs'),readFileSync('server.mjs','utf8').replaceAll('11434',live?'11434':'17596'))
+ foreign.listen(17594,'127.0.0.1')
+ await once(foreign,'listening')
+ await assert.rejects(cmd('start'),/already in use/)
+ await assert.rejects(cmd('stop'),/Different listener/)
+ assert.equal(posts,0)
+ assert.equal(existsSync(home),false)
+ await new Promise(resolve=>foreign.close(resolve))
+ await cmd('start')
+ running=true
+ const info=await version()
+ assert.equal(info.preview,true)
+ assert.match(await cmd('status'),new RegExp('PID '+info.pid))
+ await assert.rejects(cmd('start'),/already in use/)
+ assert.equal((await version()).pid,info.pid)
+ assert.equal((await request('preview-stop',{session:'stale'})).status,409)
+ assert.equal((await request('state',null,{Origin:'http://127.0.0.1:17461'})).status,403)
+ for(const path of ['pull','snapshot','continue','publish-review','authorize-delivery','project-scan','project-run','queue']){
+  assert.equal((await request(path,{pkg:path==='queue'?'three':'',online:path==='project-scan'})).status,403,path)
+ }
+ const state=await (await request('state')).json()
+ assert.equal(state.jobs.length,0)
+ assert.equal(state.preview,true)
+ assert.equal(state.batch,null)
+ assert.deepEqual(state.catalog,[])
+ assert.equal(existsSync(join(home,'ForgeDesk','jobs.sqlite')),true)
+ const lock=new DatabaseSync(join(home,'worker.lock.sqlite'))
+ try{assert.throws(()=>lock.exec('BEGIN EXCLUSIVE'),/locked/)}finally{lock.close()}
+ console.log('Foreign listener, duplicate launch, storage lock, session and local-only routes passed')
+ browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
+ const page=await browser.newPage()
+ const unexpected=[]
+ await page.route('**/*',route=>{
+  const u=new URL(route.request().url())
+  if(u.origin===base)return route.continue()
+  unexpected.push(u.origin)
+  return route.abort()
+ })
+ page.on('pageerror',e=>unexpected.push(e.message))
+ await page.goto(base)
+ await page.waitForSelector('#runtime:not(:empty)',{state:'attached'})
+ assert.match(await page.innerText('.brand'),/LAW Preview/)
+ assert.equal(await page.isVisible('#syncGit'),false)
+ await page.fill('#prompt','Private draft')
+ await page.click('a[href="#repository"]')
+ await page.waitForSelector('#checkoutCopy')
+ for(const selector of ['#syncGit','#scan','#inspect','#awake','#publishGit'])assert.equal(await page.isVisible(selector),false)
+ await page.goto(base+'/studio.html')
+ await page.waitForSelector('canvas')
+ await page.waitForFunction(()=>document.querySelector('#status').textContent.length>0)
+ assert.match(await page.innerText('.brand'),/LAW Preview/)
+ await page.goto(base)
+ assert.equal(await page.inputValue('#prompt'),'Private draft')
+ if(live){
+  assert.ok(state.available.includes('llama3.2:3b'))
+  await page.selectOption('#model','llama3.2:3b')
+  await page.fill('#prompt','What is two plus three? Give a very short answer.')
+  await page.click('#go')
+  await page.waitForSelector('#reply',{timeout:180000})
+  assert.match(await page.innerText('#result'),/5|five/i)
+  await page.fill('#question','Add one to the previous answer. Reply with only the number.')
+  await page.click('#sendReply')
+  await page.waitForSelector('#turns article',{state:'attached',timeout:30000})
+  await page.waitForSelector('#reply',{timeout:180000})
+  assert.match(await page.innerText('#result'),/6|six/i)
+  console.log('Live local Ollama conversation and contextual reply passed')
+ }
+ assert.deepEqual(unexpected,[])
+ await browser.close()
+ browser=null
+ await cmd('stop')
+ running=false
+ await assert.rejects(cmd('status'),/No preview listening/)
+ const held=new DatabaseSync(join(home,'worker.lock.sqlite'))
+ try{
+  held.exec('BEGIN EXCLUSIVE')
+  await assert.rejects(cmd('start'),/locked/)
+ }finally{held.close()}
+ await cmd('start')
+ running=true
+ assert.notEqual((await version()).session,info.session)
+ assert.equal((await request('preview-stop',{session:info.session})).status,409)
+ assert.equal((await (await request('state')).json()).jobs.length,live?2:0)
+ await cmd('stop')
+ running=false
+ assert.deepEqual(readdirSync(installed),['jobs.sqlite'])
+ assert.equal(readFileSync(join(installed,'jobs.sqlite'),'utf8'),'untouched sentinel')
+ console.log('Workspace, Studio, stop, restart, stale session and installed sentinel passed')
+}finally{
+ if(foreign.listening)foreign.close()
+ await browser?.close()
+ if(running)await cmd('stop')
+ rmSync(root,{recursive:true,force:true,maxRetries:3})
+}

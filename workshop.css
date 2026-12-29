@@ -179,3 +179,7 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #changed,#reviewState{margin-bottom:0}
 #decision{margin:14px 0}
 #decision p:first-child{margin-top:0}
+
+html:not([data-preview]) .previewOnly,[data-preview] .standardOnly{display:none!important}
+[data-preview] .brand{color:var(--accent)}
+.previewNote{border-left:3px solid var(--accent);padding:8px 14px;background:#142725;overflow-wrap:anywhere}

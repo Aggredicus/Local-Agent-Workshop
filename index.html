@@ -28,6 +28,7 @@
 <div class="page" id="workspace">
 <div id="compose">
 <div class="eyebrow">Workspace</div>
+<p class="previewOnly previewNote">Isolated preview · This workspace has its own tasks and Git history. Ollama and Docker are shared. Downloads and publishing are disabled.</p>
 <div id="resumeTasks" hidden></div>
 <h1>New task</h1>
 <form id="form" class="panel">
@@ -35,7 +36,7 @@
 <label for="prompt" id="hint"></label>
 <textarea id="prompt" maxlength="5000" required aria-label="Task instructions" spellcheck="true"></textarea>
 <div class="line"><button type="button" id="options" aria-controls="additional" aria-expanded="false" data-icon="sliders">Options</button><small id="count"></small><span class="grow"></span><kbd>Ctrl Enter</kbd><button class="primary" id="go" disabled data-icon="send">Queue task</button></div>
-<div id="additional" hidden><div class="line"><label>Run at · local time<input id="due" type="datetime-local"></label><label>Look up an npm package<input id="pkg" placeholder="e.g. three" maxlength="150"></label></div><p>Leave the time blank to run now. Only the package name goes to npm.</p></div>
+<div id="additional" hidden><div class="line"><label>Run at · local time<input id="due" type="datetime-local"></label><label class="standardOnly">Look up an npm package<input id="pkg" placeholder="e.g. three" maxlength="150"></label></div><p class="standardOnly">Leave the time blank to run now. Only the package name goes to npm.</p></div>
 <div id="error" role="alert"></div>
 </form>
 <div class="line intro"><h2>Quick starts</h2><small>Editable templates</small></div>
@@ -86,27 +87,30 @@
 </div>
 <section id="repository" class="page" hidden>
 <div class="eyebrow">Repository</div><h1>Continue from Codex</h1>
-<p>Plan work locally, test changes and review commits before sharing.</p>
-<section class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div><details><summary>Overnight release · LAW only</summary><p>Refresh law-next in managed Git. Choose app.js, index.html or workshop.css and npm test. Specify new visible text in Required text and save to the backlog. Choose Authorize overnight and identify a visible element on Workspace, Models or Repository. Review Windows confirmation before leaving. Each approval permits one public release with up to four attempts, six hours of work and a desktop restart. Cancel from the task to stop future steps. Published commits remain on GitHub.</p></details><div id="board"></div></section>
+<p class="standardOnly">Plan work locally, test changes and review commits before sharing.</p>
+<section class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div><details class="standardOnly"><summary>Overnight release · LAW only</summary><p>Refresh law-next in managed Git. Choose app.js, index.html or workshop.css and npm test. Specify new visible text in Required text and save to the backlog. Choose Authorize overnight and identify a visible element on Workspace, Models or Repository. Review Windows confirmation before leaving. Each approval permits one public release with up to four attempts, six hours of work and a desktop restart. Cancel from the task to stop future steps. Published commits remain on GitHub.</p></details><div id="board"></div></section>
 <div id="resume" class="panel">
 <h2>1. Choose the source</h2>
 <label>Import a LAW handoff · optional<input type="file" accept=".json" id="packet"></label>
 <div class="line"><label>Repository<input id="repo" value="Aggredicus/Local-Agent-Workshop"></label><label>Branch<input id="branch" value="law-next"></label></div>
-<label>File path · 12,000 characters maximum<input id="path" placeholder="router.mjs"></label>
+<div class="standardOnly"><label>File path · 12,000 characters maximum<input id="path" placeholder="router.mjs"></label>
 <p>Preview sends the repository, branch and path to GitHub. The queued snapshot stays on this PC.</p>
 <button id="inspect" data-icon="code">Preview pinned file</button>
-<p id="notice" role="status"></p><pre id="preview"></pre>
+</div><p id="notice" role="status"></p><pre id="preview"></pre>
 <hr><h2>2. Describe the task</h2>
 <label>Task and acceptance criteria<textarea id="objective" maxlength="5000" placeholder="Paste a Codex handoff or describe the change and expected behavior."></textarea></label>
-<div class="line"><select id="repoModel" aria-label="Patch model"></select><button id="queueEdit" class="primary" disabled>Queue single-file patch</button></div>
+<div class="line"><select id="repoModel" aria-label="Patch model"></select><button id="queueEdit" class="primary standardOnly" disabled>Queue single-file patch</button></div>
 </div><div class="panel" id="automation">
-<div class="line"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
-<p>Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
-<div class="line"><button id="localGit" class="primary">Open local Git</button><button id="syncGit">Connect or refresh GitHub</button></div>
-<p>Connect once per public branch to save Git history. Local Git tasks pause for review after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
+<div class="line standardOnly"><h2>Overnight project</h2><small>Multi-file · Docker</small></div>
+<p class="standardOnly">Uses the repository, branch, task and model above. Scan a public branch, select the files LAW can edit and choose a test profile. GitHub receives the repository request. The code and test logs stay local.</p>
+<div class="previewOnly"><h2>Local project</h2>
+<p>Open a private Git copy of this checkout’s committed HEAD. The first use copies one revision locally. Later visits reopen your preview branch. Uncommitted edits and installed history are excluded.</p>
+<button id="checkoutCopy" class="primary">Open checkout copy</button></div>
+<div class="line"><button id="localGit" class="primary">Open local Git</button><button class="standardOnly" id="syncGit">Connect or refresh GitHub</button></div>
+<p class="standardOnly">Connect once per public branch to save Git history. Local Git tasks pause for review after checks pass. Refresh fetches GitHub and advances only when local history is preserved.</p>
 <div id="gitInfo" hidden><p id="distance"></p><pre id="commits"></pre><button id="publishGit">Publish review branch</button><p id="publishState" role="status"></p></div>
-<h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
-<p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p>
+<div class="standardOnly"><h3>Patch only</h3><button id="scan">Scan branch</button> <button id="cached">Open offline snapshot</button>
+<p>Scanning saves the latest eligible source locally. Offline snapshots can be stale. Check the commit before applying a patch.</p></div>
 <button id="resumeLaw" hidden>Load committed handoff into task</button><p id="scanStatus" role="status"></p>
 <div id="scopePanel" hidden>
 <p id="fileSummary" aria-live="polite"></p>
@@ -117,7 +121,7 @@
 <label>Required text in at least one target · optional<input type="text" id="expected" maxlength="200"></label>
 <label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
 <label class="tick"><input type="checkbox" id="allTargets" checked>Require a change to every selected file</label>
-<label class="tick"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>
+<label class="tick standardOnly"><input type="checkbox" id="awake">Keep Windows awake while this task is queued or running</label>
 <div id="priorNotes"></div>
 <label class="tick"><input type="checkbox" id="useNotes">Include the reviewed lessons shown above</label>
 <p>Requires Docker Desktop in Linux mode and the pinned image in README. The selected tests run in fresh offline containers with no host mounts. Only run code you trust. Two-hour worker limit. No dependency installs, pushes or merges.</p>

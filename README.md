@@ -2,6 +2,36 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
+## Side-by-side Windows preview from this checkout
+
+Use PowerShell in the checkout. Leave installed LAW running. The preview uses **http://127.0.0.1:17462/** exclusively. Use the preview launcher for all three commands. The ordinary launcher and `npm start` still target installed data on 17461.
+
+```powershell
+& '.\LAW Preview.cmd' start
+& '.\LAW Preview.cmd' status
+# After inspecting the preview in Chrome
+& '.\LAW Preview.cmd' stop
+```
+
+- Requires Node 22.13+ on PATH, a writable local app data directory and the existing checkout assets including `studio.js`. Open the printed URL manually in Chrome. The launcher detaches the worker, prints its PID and never registers startup. Closing a tab leaves it running. Stop waits for the matching process to exit. If busy, let the current task, scan or review finish before retrying. Queued jobs persist across restarts.
+- One checkout owns `%LOCALAPPDATA%\LAW-Preview`. The checkout marker and exclusive SQLite lock are outside its private `ForgeDesk` subdirectory containing jobs, settings, lessons and Git. There is no migration. Browser drafts and Studio state use the separate port origin. Occupied ports, a different checkout owner and lock conflicts fail closed. Use status before retrying. Do not delete locks or terminate other processes. The worker assumes a trusted local account.
+- Local text generation shares Ollama on 127.0.0.1:11434 and requires an installed model. Preview blocks registry lookups, downloads, remote Git operations, publication, overnight delivery, self-update and stay-awake requests. Separate storage does not reserve CPU, GPU, memory or Docker capacity.
+- For Git, use **Repository → Open checkout copy** with Git on PATH. Confirm to copy the committed HEAD once via local file transport into the preview's bare Git repository. Reopening preserves its own `law-local` history. It does not follow later checkout changes. Review the displayed revision. This copies committed files, including ones excluded from the model index. Approved edits only advance that private branch. They do not change the served files, your checkout or installed LAW.
+- Project checks require the existing Linux Docker engine and the pinned cached Node image listed below. Only eligible indexed files reach the container. Missing dependencies or Git metadata can prevent full projects from passing. A successful small fixture is not a full LAW self-build.
+
+### Repeat the preview checks
+
+Use existing dependencies, Chrome and free test ports 17592–17594 and 17596. Run sequentially. Tests use temporary storage and separate worker ports. No image pulls or software installation.
+
+```powershell
+node test-preview.mjs
+node test-preview.mjs --live
+node test-review.mjs --preview
+node test-review.mjs --preview --live
+```
+
+The launcher test checks foreign and duplicate listeners, the database lock, origin and session checks, the installed-data sentinel, browser requests, stop and restart. Its default mode points Ollama at an unused loopback port. Live mode uses installed llama3.2:3b for a two-turn conversation. The review test copies a disposable Git HEAD, uses a fixture model with interrupted approval checks or installed qwen2.5-coder:7b in live mode, and verifies the source HEAD remains unchanged. Docker checks use `--network=none --pull=never`. These are local-path checks with a connected host. They do not simulate a disconnected Windows machine.
+
 ## Overnight delivery for LAW
 
 1. Run the current Windows preview. Start Ollama and Docker with the pinned image. Connect or refresh Aggredicus/Local-Agent-Workshop on law-next. Both online branches must start with matching trees. Use a clean local Git head.
