@@ -63,6 +63,9 @@ export async function publish(root,p,signal){
   return {url:'https://github.com/'+p.repo+'/compare/'+p.branch+'...'+s.review}
  })
 }
+export async function jobReceipt(root,p,id){
+ return ref(directory(root,p),'refs/law/jobs/'+id)
+}
 export async function commitVerified(root,p,progress,id,signal){
  const dir=directory(root,p)
  const receipt='refs/law/jobs/'+id
@@ -89,7 +92,7 @@ export async function commitVerified(root,p,progress,id,signal){
    }
    if(!changed.length)throw Error('No changes to commit.')
    const tree=await run(['write-tree'])
-   const sha=await run(['commit-tree',tree,'-p',p.base], 'chore(law): checkpoint task #'+id+' in '+changed.join(', ').slice(0,75)+'\n\nPassed '+progress.profile+' on the indexed source. Pending human review.\n')
+   const sha=await run(['commit-tree',tree,'-p',p.base], 'chore(law): checkpoint task #'+id+' in '+changed.join(', ').slice(0,75)+'\n\nPassed '+progress.profile+' on the indexed source. Reviewed for local use only.\n')
    await readRevision(dir,{...p,base:sha},signal)
    signal.throwIfAborted()
    // One transaction makes crash recovery idempotent. No worktree, checkout or user hooks.

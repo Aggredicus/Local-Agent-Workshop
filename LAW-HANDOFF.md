@@ -1,5 +1,11 @@
-# Continue LAW development
+# Resume local review work
 
-Next task — Clarify the Repository scan button by changing its visible label from Scan branch to Scan public branch. Use index.html only. Keep the scan ID and event binding. Use npm test with required text Scan public branch. The overnight Chrome regression should check the scan element on Repository.
+Goal — Follow conversations and improve LAW offline with visible evidence and per-patch approval. Local branch `feat/local-review-flow` starts at `law-next` (31e6855). Inspect with `git status -sb`, `git log -3 --oneline` and `git diff law-next...HEAD --stat`. No push, publish, installs or desktop update.
 
-Current checkpoint — Scoped overnight delivery includes Windows approval, local tests, PR repair, promotion and verified desktop updates. Chrome, Docker and simulated failure checks passed locally. Check Actions for final release evidence. Keep authorizations separate from model-generated content.
+Worker milestone — server.mjs and continuity.mjs keep ordinary managed proposals pending in SQLite. Approval checks the candidate and local base, reruns the profile and uses the existing atomic Git receipt. Decline keeps the evidence. Dependent tasks wait for review. Snapshot, lesson and separately authorized overnight paths remain distinct.
+
+Passed on Windows with existing dependencies — `npm.cmd test`, `npm.cmd run test:docker`, `node test-review.mjs` (fixture model, temporary Git, isolated worker restart, real offline Docker, mismatch, decline, dependency wait, approval and replay). No CI or release run. Test evidence covers indexed files only. Local worker assumes a trusted account.
+
+Unfinished — wire index.html, workshop.css and app.js to the review endpoint and conversation context. Next verify resume, draft retention and explicit review in Chrome, then run `node test-review.mjs --live` with local Ollama. Accept when a reload restores the thread and a reviewed diff advances only temporary law-local after fresh checks.
+
+Deferred previous task — change the Repository scan label to Scan public branch in index.html, keeping the scan ID and binding. Verify npm test and Chrome visible text separately.

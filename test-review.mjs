@@ -1,0 +1,113 @@
+// Isolated worker, real Git and pinned offline Docker. Only --live contacts local Ollama.
+import assert from 'node:assert/strict'
+import {spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import http from 'node:http'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
+import {directory,integrate,openGit} from './continuity.mjs'
+import {git} from './project.mjs'
+
+const live=process.argv.includes('--live')
+const root=mkdtempSync(join(tmpdir(),'law-review-smoke-'))
+const data=join(root,'ForgeDesk')
+const q={repo:'Aggredicus/fixture',branch:'law-next'}
+const dir=directory(data,q)
+const model='qwen2.5-coder:7b'
+const mock=http.createServer((req,res)=>{
+ const edits=[{path:'a.mjs',before:'value = 1',after:'value = 2'}]
+ const body=req.url==='/api/tags'?{models:[{name:model,size:4e9}]}:
+  req.url==='/api/show'?{capabilities:['completion']}:{done:true,message:{content:JSON.stringify({edits})}}
+ res.end(JSON.stringify(body)+'\n')
+})
+const base='http://127.0.0.1:17592'
+async function api(path,body){
+ const r=await fetch(base+'/'+path,{headers:{'X-Forge':'1'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
+ const result=await r.json()
+ if(!r.ok)throw Error(result.error)
+ return result
+}
+let worker
+async function start(){
+ worker=spawn(process.execPath,[join(root,'server.mjs')],{env:{...process.env,LOCALAPPDATA:root},stdio:'inherit'})
+ for(let i=0;i<60;i++){
+  if(worker.exitCode!==null)throw Error('Worker exited')
+  if((await api('version').catch(()=>null))?.pid===worker.pid)return
+  await wait(100)
+ }
+ throw Error('Isolated port unavailable')
+}
+async function stop(){
+ if(worker?.exitCode===null&&worker.signalCode===null){
+  const done=once(worker,'exit')
+  worker.kill()
+  await done
+ }
+}
+try{
+ mkdirSync(dir,{recursive:true})
+ const env={GIT_AUTHOR_NAME:'Fixture',GIT_AUTHOR_EMAIL:'test@localhost',GIT_COMMITTER_NAME:'Fixture',GIT_COMMITTER_EMAIL:'test@localhost'}
+ const run=async(args,input)=>(await git(dir,args,input,undefined,env)).toString().trim()
+ await run(['init','--bare','--template=','--initial-branch=law-local'])
+ const blob=text=>run(['hash-object','-w','--stdin'],text)
+ const a=await blob('export const value = 1\n')
+ const test=await blob("import {value} from './a.mjs';import assert from 'node:assert/strict';assert.equal(value,2)\n")
+ const tree=await run(['mktree'],'100644 blob '+a+'\ta.mjs\n100644 blob '+test+'\ttest.mjs\n')
+ const first=await run(['commit-tree',tree],'Initial')
+ await integrate(dir,first)
+ for(const file of ['delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
+ if(!live){mock.listen(17593,'127.0.0.1');await once(mock,'listening')}
+ writeFileSync(join(root,'server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593'))
+ await start()
+ const scan=await api('project-scan',{...q,managed:true,offline:true})
+ assert.equal(scan.base,first)
+ const task={...q,managed:true,base:first,offline:true,paths:['a.mjs'],model,profile:'node --test',attempts:2,all:true,expected:'value = 2',prompt:'Change value = 1 to value = 2 in a.mjs. Preserve everything else.'}
+ const queue=async extra=>(await api('project-run',{...task,due:Date.now(),...extra})).id
+ const id=await queue()
+ async function pending(id){
+  for(let i=0;i<(live?600:100);i++){
+   const j=await api('job/'+id)
+   if(j.status==='Failed')throw Error(j.result)
+   if(j.status==='Done'){
+    assert.equal(j.project.review,'Pending')
+    assert.deepEqual(j.project.changed,['a.mjs'])
+    assert.ok(j.project.checks.includes('Baseline failed'))
+    assert.match(j.project.checks.at(-1),/passed$/)
+    return j.project.candidate
+   }
+   await wait(500)
+  }
+  throw Error('Timed out waiting for proposal')
+ }
+ const candidate=await pending(id)
+ assert.equal((await openGit(data,q)).base,first)
+ await stop()
+ await start()
+ assert.equal(await pending(id),candidate)
+ const decide=(decision,extra)=>api('project-review',{id,candidate,decision,...extra})
+ await assert.rejects(decide('approve',{candidate:'wrong'}),/pending patch/)
+ if(!live){
+  await api('project-scan',{...q,managed:true,offline:true})
+  const second=await queue()
+  const other=await pending(second)
+  const child=await queue({after:second})
+  await wait(1600)
+  assert.equal((await api('job/'+child)).status,'Queued')
+  await api('cancel',{id:child})
+  assert.equal((await decide('decline',{id:second,candidate:other})).review,'Declined')
+  await assert.rejects(decide('approve',{id:second,candidate:other}),/pending patch/)
+  assert.equal((await openGit(data,q)).base,first)
+ }
+ const {commit}=await decide('approve')
+ assert.equal((await openGit(data,q)).base,commit)
+ assert.equal(await run(['diff','--name-only',first,commit]),'a.mjs')
+ assert.equal((await api('job/'+id)).project.recheck,'Passed')
+ await assert.rejects(decide('approve'),/pending patch/)
+ console.log('Review, restart, scoped local commit and replay checks passed with Docker and '+(live?'local Ollama':'fixture model'))
+}finally{
+ await stop()
+ mock.close()
+ rmSync(root,{recursive:true,force:true,maxRetries:3})
+}
