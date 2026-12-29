@@ -32,9 +32,9 @@ const fixture='http://127.0.0.1:'+mock.address().port
 const file=join(dir,'server.mjs')
 async function start(gib){
  const source=readFileSync('server.mjs','utf8')
+  .replace('const port=smoke?0:17461','const port=0')
   .replace('http://127.0.0.1:11434',fixture)
-  .replace("const host=preview?.host||'127.0.0.1:17461', ollama","let host, ollama")
-  .replace("server.listen(17461,'127.0.0.1',ready)","server.listen(0,'127.0.0.1',async()=>{host='127.0.0.1:'+server.address().port;await ready();process.send(host)})")
+  .replace("server.listen(port,'127.0.0.1',ready)","server.listen(0,'127.0.0.1',async()=>{host='127.0.0.1:'+server.address().port;await ready();process.send(host)})")
   .replaceAll('os.freemem()',String(gib*2**30))
   .replace('setInterval(work,1000)','setInterval(work,40)')
  // Hold repository operations at their external I/O boundary.
@@ -82,7 +82,7 @@ async function alone(name,reason){
  assert.match((await api('state')).scheduler,reason)
 }
 try{
- for(const f of ['package.json','router.mjs','delivery.mjs','continuity.mjs','repository.mjs','project.mjs','update.mjs'])copyFileSync(f,join(dir,f))
+ for(const f of ['package.json','router.mjs','scope.mjs','operator.mjs','evidence.mjs','trials.mjs','phone.mjs','delivery.mjs','continuity.mjs','repository.mjs','project.mjs','update.mjs'])copyFileSync(f,join(dir,f))
  await start(64)
  const a=await queue('one'),b=await queue('two','Scout'),c=await queue('three','Builder')
  await seen('one')

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
-import {mkdtempSync,mkdirSync,rmSync} from 'node:fs'
+import {mkdtempSync,mkdirSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {directory,integrate,commitVerified,openGit,publish} from './continuity.mjs'
-import {git} from './project.mjs'
+import {importLocal,directory,integrate,commitVerified,openGit,publish} from './continuity.mjs'
+import {hasSecret,redact} from './operator.mjs'
+import {git,runProject,checkPlan} from './project.mjs'
 const root=mkdtempSync(join(tmpdir(),'law-offline-'))
 try{
  const q={repo:'Aggredicus/demo',branch:'law-next'}
@@ -12,6 +13,53 @@ try{
  assert.throws(()=>directory(root,{...q,repo:'../other'}))
  mkdirSync(dir,{recursive:true})
  const env={GIT_AUTHOR_NAME:'Example',GIT_AUTHOR_EMAIL:'x@example.org',GIT_COMMITTER_NAME:'Example',GIT_COMMITTER_EMAIL:'x@example.org'}
+ const source=join(root,'local checkout')
+ mkdirSync(source)
+ const local=async(...args)=>(await git(source,args,undefined,undefined,env)).toString().trimEnd()
+ await local('init','--template=','--initial-branch=main')
+ const fake='ghp_'+'z'.repeat(32)
+ assert.ok(hasSecret(fake)&&hasSecret(fake))
+ assert.equal(redact('Failed '+fake),'Failed [redacted]')
+ writeFileSync(join(source,'main.js'),'const a=1\n')
+ writeFileSync(join(source,'notes.txt'),fake)
+ await local('add','.')
+ await local('commit','-m','sample')
+ writeFileSync(join(source,'main.js'),'staged')
+ await local('add','main.js')
+ writeFileSync(join(source,'main.js'),'working')
+ writeFileSync(join(source,'other.js'),'personal')
+ const before=await local('status','--porcelain')
+ const index=readFileSync(join(source,'.git/index'))
+ const copy=await importLocal(root,source)
+ assert.equal(copy.base,await local('rev-parse','HEAD'))
+ assert.deepEqual([copy.local.staged,copy.local.unstaged,copy.local.untracked],[1,1,1])
+ assert.deepEqual({...copy.files},{'main.js':'const a=1\n'})
+ for(const name of ['MAIN.js','notes.txt','test.js','sub/main.js','../a.js','nul.js','test.mjs','operator.mjs','config.js']){
+  assert.throws(()=>checkPlan(copy,[name],'node --test',1,name))
+ }
+ let created
+ const specNew={project:copy,paths:['extra.js'],create:'extra.js',attempts:1,profile:'node --test'}
+ const patch=await runProject(specNew,{signal:AbortSignal.timeout(30000),prompt:'Create extra.js',report:()=>{},checkpoint:s=>{created=s},test:async source=>({passed:!('extra.js' in source)||source['extra.js']==='const extra=42\n',log:''}),generate:async()=>[{path:'extra.js',before:'',after:'const extra=42\n'}]})
+ assert.match(patch,/new file mode 100644/)
+ assert.equal(created.changes['extra.js'],'const extra=42\n')
+ await assert.rejects(commitVerified(root,copy,{...created,create:''},77,AbortSignal.timeout(30000)),/outside indexed/)
+ const result=await commitVerified(root,copy,{paths:['main.js'],changes:{'main.js':'const a=2\n'},profile:'node --test'},55,AbortSignal.timeout(30000))
+ const follow=await openGit(root,copy)
+ assert.equal(follow.base,result)
+ await commitVerified(root,follow,created,77,AbortSignal.timeout(30000))
+ assert.equal((await openGit(root,copy)).files['extra.js'],created.changes['extra.js'])
+ const again=await importLocal(root,source)
+ assert.equal(again.files['extra.js'],created.changes['extra.js'])
+ assert.equal(again.info.ahead,2)
+ assert.equal(again.info.remoteBase,copy.base)
+ assert.equal((await local('ls-files','extra.js')),'')
+ await assert.rejects(publish(root,copy),/cannot publish/)
+ await assert.rejects(openGit(root,copy,true),/never/)
+ assert.deepEqual(readFileSync(join(source,'.git/index')),index)
+ assert.equal(await local('status','--porcelain'),before)
+ assert.equal(await local('show',':main.js'),'staged')
+ assert.equal(readFileSync(join(source,'main.js'),'utf8'),'working')
+ assert.equal(readFileSync(join(source,'other.js'),'utf8'),'personal')
  const run=async(args,input)=>(await git(dir,args,input,undefined,env)).toString().trim()
  await run(['init','--bare','--template=','--initial-branch=law-local'])
  const hash=await run(['hash-object','-w','--stdin'],'const a=1\n')
@@ -33,6 +81,8 @@ try{
  await assert.rejects(commitVerified(root,p,{...spec,changes:{'a.js':'const a=3\n'}},4,signal,recovery),/does not match/)
  await run(['update-ref','refs/law/jobs/6',sha])
  await assert.rejects(commitVerified(root,p,spec,6,signal,recovery),/does not match/)
+ await assert.rejects(commitVerified(root,p,{...spec,changes:{'a.js':'const a=3\n'}},4,signal),/does not match/)
+ await assert.rejects(commitVerified(root,{...p,base:first},spec,4,signal),/does not match/)
  await assert.rejects(commitVerified(root,p,spec,5,signal),/changed/)
  const next=await openGit(root,q)
  assert.equal(next.files['a.js'],spec.changes['a.js'])

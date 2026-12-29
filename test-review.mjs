@@ -64,7 +64,7 @@ try{
   writeFileSync(join(root,'preview.mjs'),readFileSync('preview.mjs','utf8').replaceAll('17462','17592'))
  }else await integrate(dir,first)
  cwd=dir
- for(const file of ['delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
+ for(const file of ['scope.mjs','operator.mjs','evidence.mjs','trials.mjs','phone.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
  if(!live){mock.listen(17593,'127.0.0.1');await once(mock,'listening')}
  const source=readFileSync('server.mjs','utf8').replaceAll('17461',preview?'17591':'17592').replaceAll('11434',live?'11434':'17593')
  // Faults exist only in the disposable worker. Live runs never inject them.
@@ -200,7 +200,7 @@ try{
   assert.equal(await run(['rev-list',first+'..refs/heads/law-local']),receipt)
   assert.equal(await run(['rev-parse','refs/law/jobs/'+id]),receipt)
   await page.goto(base+'/#repository')
-  const card=page.locator('#board button').filter({hasText:'#'+id+' ·'}).first()
+  const card=page.locator('#board a').filter({hasText:'#'+id+' ·'}).first()
   await card.waitFor()
   assert.ok((await card.locator('..').innerText()).includes(receipt.slice(0,10)))
   await card.click()

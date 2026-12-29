@@ -15,13 +15,13 @@ const html=readFileSync('index.html','utf8')
 const nodes=Object.fromEntries([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>[m[1],element()]))
 for(const id of ['go','options'])nodes[id].append(element())
 const data=new Map(),sent=[]
-const state={agents:['Main','Scout','Builder'],available:['alpha','beta'],sizes:[1e9,2e9],
+const state={board:[],approved:[],agents:['Main','Scout','Builder'],available:['alpha','beta'],sizes:[1e9,2e9],
  jobs:[{agent:'Main',id:1,status:'Running'},{agent:'Scout',id:2,status:'Running'},{agent:'Builder',id:3,status:'Queued'}],
  streams:[1,2].map(id=>({id,started:Date.now(),phase:'stream'+id,chars:10})),parallel:true,scheduler:'Two tasks active'}
 state.live=state.streams[0]
 const document={documentElement:{hasAttribute:()=>false},getElementById:id=>nodes[id],
  createElement:element,querySelector:element,querySelectorAll:()=>[],addEventListener(){}}
-const source=readFileSync('app.js','utf8').replace('\nnavigate()\n','\n')
+const source=readFileSync('app.js','utf8').replace(/^import .*$/m,'').replace('\nnavigate()\n','\n')
 const ui=runInNewContext(source+`
 renderBoard=renderResume=historyList=renderLibrary=go=()=>{}
 api=async(path,payload)=>{sent.push({path,payload});return {id:4}}

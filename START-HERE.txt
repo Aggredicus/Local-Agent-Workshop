@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.5.0-rc.1    Windows release candidate
+LOCAL AGENT WORKSHOP    0.5.0-rc.3    Windows release candidate
 
 Start here
 
@@ -12,13 +12,31 @@ Start here
 5. Try Ask, then use the follow-up box on the result. Use the question
    mark in the header for shortcuts and the active worker process ID.
 
+Before upgrading
+
+Stop the local worker and back up your private history and Git data.
+From the extracted application in PowerShell, run
+  node maintenance.mjs backup D:\LAW-private-copy
+Use a fresh private directory on an encrypted disk with an existing parent.
+To restore to a new folder without overwriting any current data, run
+  node maintenance.mjs restore-copy D:\LAW-private-copy D:\LAW-restored
+See README.md for limits, reopening the restored copy and release checks.
+
 Offline projects
 
+In Repository choose Check setup. Resolve any missing local tools, then
+run the check again. If the pinned image is missing, copy the command to
+PowerShell while online. Select a local Docker Desktop Linux engine.
 Connect or refresh GitHub once in Repository, then use Open local Git.
 Git mode commits passing edits locally. Patch-only mode has no commits.
 Review all changes before publishing. See README for Docker preparation.
 
-Updating
+Recovery and updating
+
+For a failed project, open its run report. Replan copies the request into
+a draft. Reopen the source and confirm the files and current revision.
+Attempts count model requests. A missing Docker engine is a setup issue.
+Review the board before retrying any task with a public PR or commit.
 
 Wait for downloads and running tasks to finish. Quit the old worker before
 starting a different build. Closing a browser window leaves jobs running.
@@ -38,9 +56,12 @@ Operating limits
 This version is for one trusted Windows user on localhost. Do not expose
 port 17461 or Ollama to your network. Task history is stored in plain text.
 Model downloads, npm lookups and GitHub previews require internet access.
-Use only public Aggredicus repositories for the repository preview.
-The program checks one suggested edit in isolation. Review and test it
-yourself before applying it to a project.
+Open trusted Git folders on your PC or trusted public GitHub projects.
+For public projects outside Aggredicus, approve the
+exact repository in Windows first. This grants no permission to publish.
+A single-file preview checks a proposed patch in isolation. Project mode
+tests selected source in Docker. Check all diffs and run full project tests
+before merging. Never authorize a public release for confidential work.
 
 If a job stops, check that Ollama is running and your PC is awake. Review
 the task status before retrying. For startup failures, see
@@ -50,4 +71,15 @@ Source and issue tracker
 https://github.com/Aggredicus/Local-Agent-Workshop/tree/law-next
 
 
-For offline development read GitHub delivery and offline continuation in README.md. Scan a branch before going offline. Project tests require Git, Docker Desktop and the pinned Linux image.
+For offline development open Repository and choose Check setup. The sample
+repair needs no GitHub login. Prepare the model and pinned Docker test
+image before disconnecting. The optional browser action image is built
+separately from the included Dockerfile and lockfile as described in README.
+Pause the queue before shutting down. Use Cancel task for running work.
+If installation is interrupted, reopen the same launcher after five minutes
+with the worker stopped. Keep both the private backups and the application
+folder until you have verified your work.
+
+This is an unsigned test preview. It has no commercial support commitment.
+Never share the contents of your ForgeDesk directory or raw job reports
+on a public issue tracker.
