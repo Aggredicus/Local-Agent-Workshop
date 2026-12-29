@@ -2,6 +2,16 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
+## Offline Docker readiness
+
+Run `npm.cmd --offline run docker:ready` from this checkout with Node 22.13+, a local Linux Docker engine and the exact Node digest in `project.mjs` already cached. No npm install is needed. Use `node docker-readiness.mjs` for a single JSON line. The check accepts the local Windows Docker Desktop Linux or default engine pipe and Unix sockets. It rejects TCP and SSH contexts.
+
+Exit 0 and `status=ready` mean the project runner detected an intentional assertion failure and then passed in a fresh sandbox. Both probes verify non-root execution, dropped capabilities, no new privileges, loopback-only interfaces, a read-only root and fresh writable tmpfs storage. Input travels over stdin. There are no pulls, host mounts or published ports. The result identifies the image, platform, Node version and two auto-removed containers.
+
+Exit 1 gives the failed stage. Check CLI access, engine mode and local image availability first. If removal cannot be confirmed, inspect only the reported name with `docker ps -a --filter name=<name>` after restoring access. No global cleanup runs. Test failure handling without Docker using `node --test test-docker-readiness.mjs`.
+
+This validates disposable project checks only. The Windows launcher, persistent worker data, Studio build, Chrome and host Ollama integration still need a separate deployment design.
+
 ## Side-by-side Windows preview from this checkout
 
 Use PowerShell in the checkout. Leave installed LAW running. The preview uses **http://127.0.0.1:17462/** exclusively. Use the preview launcher for all three commands. The ordinary launcher and `npm start` still target installed data on 17461.
