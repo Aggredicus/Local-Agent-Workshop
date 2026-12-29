@@ -2,6 +2,14 @@
 
 This branch starts the Windows desktop edition of LAW. Its baseline is a local Ollama queue, adaptive model routing, second opinions, handoff exports and an editable Three.js studio. The first repository workflow creates a checked, downloadable patch from one public source file.
 
+## Tonight: offline recursive self-improvement
+
+**Start here:** [Universal agent capability architecture and offline RSI roadmap](docs/recursive-improvement/ROADMAP.md). It records the initial six-task capability assessment, target desktop/software engineering capabilities, security gates and the next offline work sequence.
+
+The overnight **offline** work takes place in LAW's **Repository → Open local Git → backlog**, using normal Start and predecessor-linked tasks. Passing Git-mode tasks commit locally to law-local; reports and evidence remain on this PC. Refresh the reviewed branch while connected, cache models and the pinned Docker image, start Ollama and Docker, and keep the worker awake. Load [LAW-HANDOFF.md](LAW-HANDOFF.md) for the current scoped checkpoint, then follow the roadmap's runbook. Verify actual paths, revision and checks before queuing each task. No network, downloads, installation, publication or host desktop actions are authorized by this roadmap.
+
+Do not confuse this with **Authorize overnight**, the separate online delivery workflow below. The roadmap is a proposed development target, not a claim that general desktop control or autonomous capability expansion already works. Review local commits and evidence in the morning before publication.
+
 ## Overnight delivery for LAW
 
 1. Run the current Windows preview. Start Ollama and Docker with the pinned image. Connect or refresh Aggredicus/Local-Agent-Workshop on law-next. Both online branches must start with matching trees. Use a clean local Git head.
