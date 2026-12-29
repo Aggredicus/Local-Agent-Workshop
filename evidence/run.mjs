@@ -8,7 +8,7 @@ import {setTimeout as sleep} from 'node:timers/promises'
 import {fileURLToPath} from 'node:url'
 
 const here=fileURLToPath(new URL('.',import.meta.url))
-const protocol='1.0.0'
+const protocol='1.0.1'
 const arms={
  A:{revision:'31e685516e5bed8f3b5cbce705dc4105ae454320',port:17681},
  B:{revision:'6bf198b589ce1e330cbf41cb02c0cc62bb2fda36',port:17682}
@@ -57,9 +57,9 @@ function install(home,arm){
    if(!source.includes('http://fixture.invalid/api/')||!source.includes('server.listen('+port+','))throw Error('Worker adapter mismatch')
   }
   if(file==='project.mjs'){
-   const call='await test(files,profile,signal)'
+   const call='export async function testProject(files,profile,signal){'
    if(source.split(call).length!==2)throw Error('Check adapter mismatch')
-   source=source.replace(call,'globalThis.fixtureCheck(files)')
+   source=source.replace(call,call+'\n  return globalThis.fixtureCheck(files)')
   }
   writeFileSync(join(home,file),source)
  }

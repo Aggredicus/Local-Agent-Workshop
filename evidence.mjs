@@ -4,7 +4,19 @@ import {hasSecret} from './operator.mjs'
 const hash=value=>digest(JSON.stringify(value))
 const sourceKey=(files,paths)=>hash(paths.map(p=>[p,files[p]??null]))
 const month=30*86400000
-const binding=({prompt,model,result,status,summary,proof,evidence})=>hash([prompt,model,result,status,summary,proof,evidence])
+// Approval can change local Git state after the operator records a verdict.
+// Keep the source, acceptance contract, patch and test evidence bound.
+const binding=({prompt,model,result,status,summary,proof,evidence})=>{
+ // Retain the original pending-state stamp for previously recorded verdicts.
+ const stable={...summary}
+ if(summary.review){
+  stable.review='Pending'
+  delete stable.recheck
+  delete stable.reviewError
+  delete stable.commit
+ }
+ return hash([prompt,model,result,status,stable,proof,evidence])
+}
 
 // Only a checked proposal can receive a decision. Older work stays readable.
 export function reviewKey(record){
