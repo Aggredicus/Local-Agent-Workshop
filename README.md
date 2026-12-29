@@ -40,6 +40,14 @@ Use `npm start` in the checkout with the existing dependencies and visit http://
 
 With dependencies already present, run `npm test`, `node test-ui.mjs` (existing Studio bundle) and `npm run test:docker`. The normal `npm run check` also rebuilds Studio. Run `node test-review.mjs` with Chrome and the cached pinned Docker image for a disposable Git and SQLite review cycle. Add `--live` to use installed qwen2.5-coder:7b instead of the fixture response. Reserve loopback ports 17592 and 17593 for these tests. No downloads or credentials are required. Tests use temporary data and make no publication requests.
 
+### Recover an interrupted local approval
+
+Restart the same worker with its original data directory. Before processing queued jobs LAW checks pending managed reviews with a recorded passing recheck. Git updates `law-local` and `refs/law/jobs/<id>` together. If the receipt exists, LAW verifies the reviewed patch, task, parent, full tree and ancestry against local Git. It records the original commit in SQLite without moving the branch or repeating the model or Docker run. Look for **Recovered local commit** in the run log and the matching short revision on the Repository board. A later local head is preserved.
+
+Without a receipt the task stays pending. Check the local history before approving again. A mismatch leaves the decision unresolved. Preserve the database and Git directory together for inspection. This handles worker interruption and assumes intact storage.
+
+To reproduce from the checkout with existing dependencies, run `node test-continuity.mjs` and then `node test-review.mjs` without `--live`. The second command needs Chrome and the running engine with the pinned image cached. It exits only its temporary worker after Git succeeds, verifies the pending SQLite row and restarts twice. Expect “Interrupted approval recovered once” and a passing review suite. It checks the SHA, single commit, single recovery event, replay rejection and the board in Chrome. Fault injection is confined to the temporary copy.
+
 ## GitHub delivery and offline continuation
 
 [Actions](https://github.com/Aggredicus/Local-Agent-Workshop/actions/workflows/delivery.yml) tests pushes to law-next and main and pull requests targeting them. Windows builds the ZIP after Chrome checks. Linux verifies the project runner. A passing main build publishes a commit-specific [preview](https://github.com/Aggredicus/Local-Agent-Workshop/releases) with SHA-256. Download both files from the same release and compare Get-FileHash with the checksum before extracting into a new folder. Keep the prior folder for rollback. Stop the prior worker after its queue drains. Published previews do not silently replace running software. Checksums detect corruption and are not publisher signatures.

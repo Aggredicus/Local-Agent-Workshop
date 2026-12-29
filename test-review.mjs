@@ -1,5 +1,6 @@
 // Isolated worker, real Git and pinned offline Docker. Only --live contacts local Ollama.
 import assert from 'node:assert/strict'
+import {DatabaseSync} from 'node:sqlite'
 import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {copyFileSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
@@ -64,7 +65,10 @@ try{
  // The retry and all live checks use the unchanged candidate.
  if(!live)source=source.replace('let reviewing=null','let reviewing=null,failOnce=true')
   .replace('await testProject(files,s.profile,signal)',"await testProject(failOnce?(failOnce=false,{...files,'test.mjs':'throw Error(\\'fixture recheck failure\\')'}):files,s.profile,signal)")
- writeFileSync(join(root,'server.mjs'),source)
+ // Exit the disposable worker after Git returns, before the SQLite completion update.
+ const boundary="  s.review='Committed'"
+ assert.ok(source.includes(boundary))
+ writeFileSync(join(root,'server.mjs'),live?source:source.replace(boundary,'  process.exit(86)\n'+boundary))
  await start()
  const scan=await api('project-scan',{...q,managed:true,offline:true})
  assert.equal(scan.base,first)
@@ -132,8 +136,46 @@ try{
   assert.equal((await openGit(data,q)).base,first)
   assert.equal(await pending(id),candidate)
  }
+ const exit=live?null:once(worker,'exit',{signal:AbortSignal.timeout(165000)})
  page.once('dialog',dialog=>dialog.accept())
  await page.click('#approve')
+ let receipt
+ if(!live){
+  assert.equal((await exit)[0],86)
+  await page.goto('about:blank')
+  receipt=await run(['rev-parse','refs/law/jobs/'+id])
+  assert.equal(await run(['rev-parse','refs/heads/law-local']),receipt)
+  const db=new DatabaseSync(join(data,'jobs.sqlite'))
+  try{
+   const interrupted=JSON.parse(db.prepare('SELECT summary FROM projects WHERE id=?').get(id).summary)
+   assert.equal(interrupted.review,'Pending')
+   assert.equal(interrupted.recheck,'Passed')
+   assert.equal(interrupted.candidate,candidate)
+   assert.equal(interrupted.commit,undefined)
+  }finally{db.close()}
+  writeFileSync(join(root,'server.mjs'),source)
+  await start()
+  const recovered=(await api('job/'+id)).project
+  assert.equal(recovered.commit,receipt)
+  assert.equal(recovered.review,'Committed')
+  assert.equal(recovered.reviewError,undefined)
+  assert.equal(recovered.log.match(/Local review · Passed/g)?.length,1)
+  assert.equal(recovered.log.match(/Recovered local commit/g)?.length,1)
+  assert.equal((await api('state')).board.find(r=>r.id===id).sha,receipt)
+  await assert.rejects(decide('approve'),/pending patch/)
+  await assert.rejects(decide('decline'),/pending patch/)
+  await stop()
+  await start()
+  assert.equal((await api('job/'+id)).project.log,recovered.log)
+  assert.equal(await run(['rev-list',first+'..refs/heads/law-local']),receipt)
+  assert.equal(await run(['rev-parse','refs/law/jobs/'+id]),receipt)
+  await page.goto(base+'/#repository')
+  const card=page.locator('#board button').filter({hasText:'#'+id+' ·'}).first()
+  await card.waitFor()
+  assert.ok((await card.locator('..').innerText()).includes(receipt.slice(0,10)))
+  await card.click()
+  console.log('Interrupted approval recovered once across two restarts, board and receipt agree')
+ }
  await page.waitForFunction(()=>document.querySelector('#milestone').textContent.startsWith('Committed'),null,{timeout:165000})
  assert.equal(await page.isVisible('#approve'),false)
  assert.match(await page.innerText('#checks'),/Recheck passed/)

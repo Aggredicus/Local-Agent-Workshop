@@ -185,8 +185,8 @@ async function repositoryJob(job,signal){
 }
 const candidateKey=(id,base,patch)=>createHash('sha256').update(JSON.stringify([id,base,patch])).digest('hex')
 let reviewing=null
-async function reviewProject({id,decision,candidate}){
- if(!Number.isSafeInteger(id)||!['approve','decline'].includes(decision))throw Error('Invalid review.')
+async function reviewProject({id,decision,candidate},recoveryOnly=false){
+ if(!Number.isSafeInteger(id)||(!recoveryOnly&&!['approve','decline'].includes(decision)))throw Error('Invalid review.')
  if(reviewing!==null)throw Error('Another review is in progress.')
  const row=sql("SELECT source,progress,summary,result FROM projects JOIN jobs USING(id) WHERE id=? AND status='Done'").get(id)
  if(!row)throw Error('Choose a completed project.')
@@ -201,27 +201,29 @@ async function reviewProject({id,decision,candidate}){
  try{
   // Git may have completed its atomic ref update before SQLite recorded it.
   const receipt=await jobReceipt(root,p,id)
-  if(receipt)s.commit=receipt
-  else if(decision==='decline'){
+  if(recoveryOnly&&!receipt)return
+  if(receipt&&s.recheck!=='Passed')throw Error('Local receipt has no passing recheck. Inspect Git before retrying.')
+  if(!receipt&&decision==='decline'){
    s.review='Declined'
    save('Declined locally')
    return {review:s.review}
-  }else{
-   const signal=AbortSignal.timeout(155000)
-   checkPlan(p,s.paths,s.profile,s.attempts)
-   const changes=Object.fromEntries(s.paths.map(path=>[path,spec.changes[path]]))
-   const files={...p.files,...changes}
-   if(acceptance({...s,project:p},files)||await diff(p.files,files,s.paths)!==row.result)throw Error('Stored changes differ from the reviewed patch.')
+  }
+  const signal=AbortSignal.timeout(155000)
+  checkPlan(p,s.paths,s.profile,s.attempts)
+  const changes=Object.fromEntries(s.paths.map(path=>[path,spec.changes[path]]))
+  const files={...p.files,...changes}
+  if(acceptance({...s,project:p},files)||await diff(p.files,files,s.paths)!==row.result)throw Error('Stored changes differ from the reviewed patch.')
+  if(!receipt){
    if((await openGit(root,p,false,signal)).base!==p.base)throw Error('Local branch changed. Reopen Git and replan.')
    const outcome=await testProject(files,s.profile,signal)
    s.recheck=outcome.passed?'Passed':'Failed'
    save('Local review · '+s.recheck,outcome.log)
    if(!outcome.passed)throw Error('Fresh checks failed. Inspect the run log.')
-   s.commit=await commitVerified(root,p,{paths:s.paths,profile:s.profile,changes},id,signal)
   }
+  s.commit=await commitVerified(root,p,{paths:s.paths,profile:s.profile,changes},id,signal,{requireReceipt:!!receipt})
   s.review='Committed'
   delete s.reviewError
-  save('Committed locally · '+s.commit)
+  save((receipt?'Recovered local commit':'Committed locally')+' · '+s.commit)
   return {review:s.review,commit:s.commit}
  }catch(e){
   s.reviewError=e.message.slice(0,400)
@@ -396,6 +398,18 @@ async function work(){
  }
  finally{active=null;if(job.kind==='Project')wake()}
 }
+// Only resume the bookkeeping for an already approved Git transaction.
+async function reconcileReviews(){
+ const pending=sql(`SELECT id,json_extract(summary,'$.candidate') candidate FROM projects JOIN jobs USING(id)
+  WHERE status='Done' AND json_extract(summary,'$.review')='Pending'
+  AND json_extract(summary,'$.recheck')='Passed' AND json_extract(summary,'$.managed')=1
+  AND json_extract(summary,'$.delivery') IS NULL`).all()
+ for(const row of pending){
+  try{await reviewProject(row,true)}
+  catch{console.warn('Local review needs attention for task #'+row.id)}
+ }
+}
+let recovery
 const server=http.createServer(async(req,res)=>{
  const send=(data,status=200,type='application/json')=>{
   res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff'})
@@ -404,6 +418,7 @@ const server=http.createServer(async(req,res)=>{
  try{
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return send({},403)
   if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid})
+  await recovery
   if(req.method==='GET'&&['/workshop.css','/mark.svg','/favicon.ico'].includes(req.url)){
    const css=req.url==='/workshop.css'
    return send(readFileSync(new URL(css?'workshop.css':'mark.svg',import.meta.url)),200,css?'text/css':'image/svg+xml')
@@ -486,7 +501,9 @@ const server=http.createServer(async(req,res)=>{
   }catch(e){db.exec('ROLLBACK');throw e}
  }catch{send({error:'Could not process request'},400)}
 })
-server.listen(17461,'127.0.0.1',()=>{
+server.listen(17461,'127.0.0.1',async()=>{
+ recovery=reconcileReviews()
+ await recovery
  db.exec("UPDATE jobs SET status='Queued' WHERE status='Running'")
  wake()
  setInterval(work,1000)

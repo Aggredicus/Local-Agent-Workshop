@@ -1,6 +1,6 @@
 # Resume local review work
 
-Goal — Follow conversations and improve LAW offline with visible evidence and per-patch approval. Local branch `feat/local-review-flow` starts at `law-next` (31e6855). Inspect with `git status -sb`, `git log -4 --oneline` and `git diff law-next...HEAD --stat`. No push, publish, installs or desktop update.
+Goal — Follow conversations and improve LAW offline with visible evidence and per-patch approval. Local branch `feat/local-review-flow` starts at `law-next` (31e6855). Inspect with `git status -sb`, `git log -6 --oneline` and `git diff law-next...HEAD --stat`. No push, publish, installs or desktop update.
 
 Worker milestone — server.mjs and continuity.mjs keep ordinary managed proposals pending in SQLite. Approval checks the candidate and local base, reruns the profile and uses the existing atomic Git receipt. Decline keeps the evidence. Dependent tasks wait for review. Snapshot, lesson and separately authorized overnight paths remain distinct.
 
@@ -14,6 +14,8 @@ Verified — Windows `npm.cmd run check` passed in a disposable source copy with
 
 Resume — read README.md “Resume and review locally”. Run `node test-review.mjs` for a disposable check. The final fixture run injected one failing Docker recheck in the temporary worker. Chrome showed the error and log, the Git head stayed unchanged and a second confirmation succeeded. Live mode excludes fault injection.
 
-Next priority — test interruption between Git receipt creation and SQLite recording. Restart a disposable worker with a pending row and its existing receipt. Accept when retry reconciles the same commit without duplicating it and the board displays the recovered revision.
+Recovery milestone — server.mjs now reconciles pending approved receipts before queue processing. continuity.mjs checks the exact tree, parent, task and branch ancestry. README.md documents recovery. The new test-review.mjs fixture reproduced a missing SQLite commit before the fix. Afterward `node test-review.mjs` passed with a disposable worker exiting between Git and SQLite, two restarts, one commit, one recovery event, replay rejection and the matching Chrome board revision. `node test-continuity.mjs` passed for missing, mismatched and valid older receipts. Assumes an intact database and Git store. No recovery of corrupt storage.
+
+Next priority — cover the opposite interruption just after a passing recheck but before Git creates its receipt. Accept when restart leaves the proposal pending, no Git ref moves, and only a new explicit confirmation can advance it.
 
 Deferred previous task — change the Repository scan label to Scan public branch in index.html, keeping the scan ID and binding. Verify npm test and Chrome visible text separately.
