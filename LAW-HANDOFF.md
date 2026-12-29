@@ -1,14 +1,9 @@
-# Desktop integration and review
+# Desktop UX and security
 
-Objective - reconcile local review, compact chat, bounded workers, Docker readiness, evidence, the recovered desktop and RC3. Preserve local Git and existing data. Freefall remains a design in docs/recursive-improvement/FREEFALL.md.
+Objective - harden the desktop, phone and Studio while preserving local work, the offline path and the separation between verdicts, local commits and release permission. Desktop integration landed in #204. Freefall remains an independent design.
 
-Paths - app.js, index.html, workshop.css, server.mjs, project.mjs, continuity.mjs, package.json, test-*.mjs, README.md and the offline roadmap. RC3 supplies the newer release, consent, scope, diagnostics, phone and package code. Keep the reviewed local commit flow and worker receipt checks. A criterion verdict does not grant Git approval. The recovery scan regression is retained.
+Worker - server.mjs parses each write once, checks the envelope and returns safe errors. download-models.mjs refuses redirects. test-worker.mjs covers malformed, oversized and cross-origin requests and checks that pause state stays unchanged.
 
-Checks - local Windows Chrome UI and isolated preview passed, including the scan control, keyboard, reconnect, restart and accessibility checks. Agent, project, worker restart and delivery fixtures passed. Registry DNS prevented a clean local install. Existing dependencies matched the lockfile versions. Docker Desktop was unavailable, and local Git file transport was blocked by the sandbox. Require Windows and pinned Docker CI on the integrated head before promotion.
+Checks - reviewed the worker and model request paths and checked syntax. Run Windows Chrome and pinned Docker checks on the complete branch. Next verify phone isolation, draft recovery, handoff validation and Studio recovery. Accept only if rejected requests preserve state, a changed code clears prior access and invalid imports leave active work intact.
 
-Next - check the full CI results, review any failures, then exercise the desktop permission and input boundaries with regression tests. Accept only if a stale patch cannot commit, review retains its original task, and untrusted inputs cannot trigger external writes. No live model, phone, customer migration, installer or interrupted power test has been performed here. Preserve the preview designation.
-
-
-Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.
-
-Verdicts - evidence.mjs and test-evidence.mjs preserve the original task and evidence across rechecks and commits. Checked the changed fields against server.mjs. Verify failed retry, committed review and stale-base rejection in CI before promotion.
+Limits - live model, physical phone, existing user data migration and interrupted power tests remain separate. The local Windows checkout and offline snapshot require refresh when connected. Keep the preview designation.

@@ -589,7 +589,8 @@ async function reconcileReviews(){
 let recovery,stopping=false
 server.on('request',async(req,res)=>{
  const send=(data,status=200,type='application/json')=>{
-  res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff'})
+  res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff',
+   'Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','X-Frame-Options':'DENY'})
   res.end(type==='application/json'?JSON.stringify(data):data)
  }
  try{
@@ -659,8 +660,13 @@ server.on('request',async(req,res)=>{
   if(sql("SELECT 1 FROM jobs WHERE status='Installing' LIMIT 1").get())return send({error:'Finishing desktop update.'},503)
   let body=''
   req.setEncoding('utf8')
-  for await(const chunk of req){body+=chunk;if(body.length>60000)return send({},413)}
-  const input=JSON.parse(body)
+  for await(const chunk of req){
+   body+=chunk
+   if(body.length>60000)return send({error:'Request too large.'},413)
+  }
+  let input
+  try{input=JSON.parse(body)}catch{return send({error:'Expected valid JSON.'},400)}
+  if(!input||typeof input!=='object'||Array.isArray(input))return send({error:'Expected a JSON object.'},400)
   const {id,kind,model,prompt,pkg='',due}=input
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(preview){
@@ -691,13 +697,13 @@ server.on('request',async(req,res)=>{
   if(req.url==='/cancel'&&!Number.isSafeInteger(id))return send({error:'Invalid task.'},400)
   if(req.url==='/supervise'){
    try{
-    const response=supervise(db,JSON.parse(body),task=>{running.get(task)?.controller.abort()})
+    const response=supervise(db,input,task=>{running.get(task)?.controller.abort()})
     if(response.stopped)wake()
     return send(response)
    }catch{return send({},403)}
   }
   if(req.url==='/pause'){
-   const {pause}=JSON.parse(body)
+   const {pause}=input
    if(typeof pause!=='boolean')return send({error:'Choose pause or resume.'},400)
    sql('UPDATE controls SET paused=? WHERE id=1').run(+pause)
    wake()
@@ -709,7 +715,7 @@ server.on('request',async(req,res)=>{
    return send({...tools,models})
   }
   if(req.url==='/preference'){
-   const {role}=JSON.parse(body)
+   const {role}=input
    if(!['general','planning','coding','geometry','project'].includes(role)||model!==''&&!(await installed()).some(m=>m.name===model))return send({error:'Choose a role and installed model.'},400)
    if(model)sql('INSERT OR REPLACE INTO defaults VALUES(?,?)').run(role,model)
    else sql('DELETE FROM defaults WHERE role=?').run(role)
@@ -717,7 +723,7 @@ server.on('request',async(req,res)=>{
   }
   if(['/start-plan','/project-run','/project-lesson'].includes(req.url))return await projects(req,send,input)
   if(req.url==='/snapshot'||req.url==='/continue'){
-   const q=JSON.parse(body)
+   const q=input
    try{
     if(req.url==='/continue'&&(!q.base||typeof prompt!=='string'||!prompt.trim()||prompt.length>5000||typeof model!=='string'||model!=='auto'&&!(await installed()).some(m=>m.name===model)))return send({error:'Confirm a pinned revision, prompt and local model.'},400)
     if(req.url==='/continue')contractFor(prompt,[q.path],'proposal')
