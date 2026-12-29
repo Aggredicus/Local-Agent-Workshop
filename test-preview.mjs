@@ -133,7 +133,7 @@ async function checkCompact(page){
  await chat.waitForSelector('#chatHealth.ready')
  assert.equal(await chat.inputValue('#chatModel'),'fixture')
  let blocked=true
- await chat.route('**/state',route=>blocked?route.abort():route.continue())
+ await chat.route(url=>url.pathname==='/state',route=>blocked?route.abort():route.continue())
  await chat.waitForFunction(()=>document.querySelector('#chatHealth').textContent.includes('disconnected'))
  assert.ok(await chat.isDisabled('#chatSend'))
  blocked=false
@@ -165,7 +165,7 @@ async function checkCompact(page){
 try{
  mkdirSync(installed)
  writeFileSync(join(installed,'jobs.sqlite'),'untouched sentinel')
- for(const name of ['LAW Preview.cmd','package.json','app.js','index.html','icons.js','mark.svg','workshop.css','studio.html','studio.js','delivery.mjs','regressions.json','continuity.mjs','project.mjs','repository.mjs','router.mjs'])copyFileSync(name,join(root,name))
+ for(const name of ['LAW Preview.cmd','package.json','app.js','index.html','icons.js','mark.svg','workshop.css','studio.html','studio.js','scope.mjs','operator.mjs','evidence.mjs','trials.mjs','phone.mjs','delivery.mjs','regressions.json','continuity.mjs','project.mjs','repository.mjs','router.mjs'])copyFileSync(name,join(root,name))
  writeFileSync(join(root,'preview.mjs'),readFileSync('preview.mjs','utf8').replaceAll('17462','17594'))
  writeFileSync(join(root,'server.mjs'),readFileSync('server.mjs','utf8').replaceAll('11434',live?'11434':'17596'))
  foreign.listen(17594,'127.0.0.1')
