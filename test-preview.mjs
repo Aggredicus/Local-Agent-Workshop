@@ -23,6 +23,17 @@ async function request(path,body,headers={}){
 const version=async()=> (await request('version')).json()
 let posts=0,browser,running=false
 const other=http.createServer((req,res)=>res.end('<title>Storage fixture</title>'))
+let release
+const heldResponse=new Promise(resolve=>{release=resolve})
+const model=http.createServer(async(req,res)=>{
+ if(req.url==='/api/tags')return res.end(JSON.stringify({models:[{name:'fixture',size:2e9}]}))
+ if(req.url==='/api/show')return res.end(JSON.stringify({capabilities:['completion']}))
+ if(req.url==='/api/chat'){
+  await heldResponse
+  return res.end(JSON.stringify({done:true,message:{content:'Complete'}})+'\n')
+ }
+ res.writeHead(404);res.end()
+})
 const foreign=http.createServer((req,res)=>{
  if(req.method==='POST')posts++
  res.end(JSON.stringify({app:'Local Agent Workshop',version:'0.5.0-rc.1',pid:process.pid}))
@@ -40,6 +51,7 @@ try{
  assert.equal(posts,0)
  assert.equal(existsSync(home),false)
  await new Promise(resolve=>foreign.close(resolve))
+ if(!live){model.listen(17596,'127.0.0.1');await once(model,'listening')}
  await cmd('start')
  running=true
  const info=await version()
@@ -110,6 +122,17 @@ try{
   await page.waitForSelector('#reply',{timeout:180000})
   assert.match(await page.innerText('#result'),/6|six/i)
   console.log('Live local Ollama conversation and contextual reply passed')
+ }else{
+  await page.selectOption('#model','fixture')
+  await page.click('#go')
+  await page.waitForFunction(()=>document.querySelector('#state').textContent==='Running')
+  try{
+   await assert.rejects(cmd('stop'),/Preview busy/)
+   assert.equal((await version()).pid,info.pid)
+  }finally{release()}
+  await page.waitForSelector('#reply')
+  assert.equal((await page.innerText('#result')).trim(),'Complete')
+  console.log('Busy stop refused, same worker completed the job')
  }
  assert.deepEqual(unexpected,[])
  await browser.close()
@@ -130,13 +153,15 @@ try{
  running=true
  assert.notEqual((await version()).session,info.session)
  assert.equal((await request('preview-stop',{session:info.session})).status,409)
- assert.equal((await (await request('state')).json()).jobs.length,live?2:0)
+ assert.equal((await (await request('state')).json()).jobs.length,live?2:1)
  await cmd('stop')
  running=false
  assert.deepEqual(readdirSync(installed),['jobs.sqlite'])
  assert.equal(readFileSync(join(installed,'jobs.sqlite'),'utf8'),'untouched sentinel')
  console.log('Workspace, Studio, stop, restart, stale session and installed sentinel passed')
 }finally{
+ release()
+ if(model.listening)model.close()
  if(other.listening)other.close()
  if(foreign.listening)foreign.close()
  await browser?.close()

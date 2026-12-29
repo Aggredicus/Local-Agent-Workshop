@@ -10,6 +10,8 @@ Previous milestones — bounded conversation history and drafts, project evidenc
 
 Final verification — isolated `npm.cmd run check` passed including the Windows build and Chrome suite. Both launcher modes passed again with a mismatched checkout marker and two origins in one Chrome context. The actual 17462 preview opened Workspace, Repository and Studio in a fresh browser with only preview-origin requests. A duplicate start was refused. Both listeners were loopback-only and the installed PID stayed unchanged. Preview was left running with no seeded tasks. Check status for the current PID.
 
-Next — verify the busy-stop guard in a disposable launcher test. Hold a deterministic model response, attempt stop, then let the response complete. Accept when the busy worker refuses shutdown, keeps the job intact and stops normally once idle.
+Busy stop — `node test-preview.mjs` held a loopback fixture response while the Windows launcher requested shutdown. The same PID stayed active, completed the job and then stopped normally. Its job survived restart.
+
+Next — test preview reopening after the source checkout advances. Use two temporary source commits. Accept when reopening preserves the private law-local tip and the UI identifies the original base without resetting either history.
 
 Backlog — test conflicting receipts through Chrome. Preserve the deferred scan label regression as separate work (Scan public branch on #scan).

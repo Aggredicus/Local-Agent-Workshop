@@ -30,7 +30,7 @@ node test-review.mjs --preview
 node test-review.mjs --preview --live
 ```
 
-The launcher test checks foreign and duplicate listeners, checkout ownership, the database lock, origin and session checks, the installed-data sentinel, draft and Studio isolation across two browser origins, browser requests, stop and restart. Its default mode points Ollama at an unused loopback port. Live mode uses installed llama3.2:3b for a two-turn conversation. The review test copies a disposable Git HEAD, uses a fixture model with interrupted approval checks or installed qwen2.5-coder:7b in live mode, and verifies the source HEAD remains unchanged. Docker checks use `--network=none --pull=never`. These are local-path checks with a connected host. They do not simulate a disconnected Windows machine.
+The launcher test checks foreign and duplicate listeners, checkout ownership, the database lock, origin and session checks, the installed-data sentinel, draft and Studio isolation across two browser origins, browser requests, stop and restart. Default mode uses a loopback model fixture that holds a response while testing that stop refuses to interrupt active work. Live mode uses installed llama3.2:3b for a two-turn conversation. The review test copies a disposable Git HEAD, uses a fixture model with interrupted approval checks or installed qwen2.5-coder:7b in live mode, and verifies the source HEAD remains unchanged. Docker checks use `--network=none --pull=never`. These are local-path checks with a connected host. They do not simulate a disconnected Windows machine.
 
 ## Overnight delivery for LAW
 
