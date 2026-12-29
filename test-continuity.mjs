@@ -25,8 +25,14 @@ try{
  const signal=AbortSignal.timeout(30000)
  await assert.rejects(commitVerified(root,p,spec,3,AbortSignal.abort()))
  assert.equal((await openGit(root,q)).base,remote)
+ const recovery={requireReceipt:true}
+ await assert.rejects(commitVerified(root,p,spec,4,signal,recovery),/receipt disappeared/)
+ assert.equal((await openGit(root,q)).base,remote)
  const sha=await commitVerified(root,p,spec,4,signal)
  assert.equal(await commitVerified(root,p,spec,4,signal),sha)
+ await assert.rejects(commitVerified(root,p,{...spec,changes:{'a.js':'const a=3\n'}},4,signal,recovery),/does not match/)
+ await run(['update-ref','refs/law/jobs/6',sha])
+ await assert.rejects(commitVerified(root,p,spec,6,signal,recovery),/does not match/)
  await assert.rejects(commitVerified(root,p,spec,5,signal),/changed/)
  const next=await openGit(root,q)
  assert.equal(next.files['a.js'],spec.changes['a.js'])
@@ -39,5 +45,7 @@ try{
  await assert.rejects(publish(root,{...q,...split},signal),/reconcile|review/)
  const merged=await run(['commit-tree',tree,'-p',other,'-p',sha],'Reviewed')
  assert.equal((await integrate(dir,merged)).base,merged)
+ assert.equal(await commitVerified(root,p,spec,4,signal,recovery),sha)
+ assert.equal((await openGit(root,q)).base,merged)
  console.log('Offline commit, cancellation, recovery, divergence and reconciliation passed')
 }finally{rmSync(root,{recursive:true,force:true})}

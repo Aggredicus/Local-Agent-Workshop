@@ -63,14 +63,17 @@ export async function publish(root,p,signal){
   return {url:'https://github.com/'+p.repo+'/compare/'+p.branch+'...'+s.review}
  })
 }
-export async function commitVerified(root,p,progress,id,signal){
+export async function jobReceipt(root,p,id){
+ return ref(directory(root,p),'refs/law/jobs/'+id)
+}
+export async function commitVerified(root,p,progress,id,signal,{requireReceipt=false}={}){
  const dir=directory(root,p)
  const receipt='refs/law/jobs/'+id
  if(!Number.isSafeInteger(id)||id<1)throw Error('Invalid job.')
  return locked(dir,async()=>{
   const existing=await ref(dir,receipt)
-  if(existing)return existing
-  if(await ref(dir,lane)!==p.base)throw Error('Local branch changed. Reopen Git and replan this task.')
+  if(requireReceipt&&!existing)throw Error('Local commit receipt disappeared. Inspect Git before retrying.')
+  if(!existing&&await ref(dir,lane)!==p.base)throw Error('Local branch changed. Reopen Git and replan this task.')
   const index=join(dir,'index-'+randomUUID())
   const env={GIT_INDEX_FILE:index,GIT_AUTHOR_NAME:'Local Agent Workshop',GIT_AUTHOR_EMAIL:'law@localhost',GIT_COMMITTER_NAME:'Local Agent Workshop',GIT_COMMITTER_EMAIL:'law@localhost'}
   const run=async(args,input)=>(await git(dir,args,input,signal,env)).toString().trim()
@@ -89,7 +92,15 @@ export async function commitVerified(root,p,progress,id,signal){
    }
    if(!changed.length)throw Error('No changes to commit.')
    const tree=await run(['write-tree'])
-   const sha=await run(['commit-tree',tree,'-p',p.base], 'chore(law): checkpoint task #'+id+' in '+changed.join(', ').slice(0,75)+'\n\nPassed '+progress.profile+' on the indexed source. Pending human review.\n')
+   if(existing){
+    // Reconstruct the entire expected tree, including modes and untouched paths.
+    // The branch may already contain later work. Never move it during recovery.
+    const [parent,actual,subject]=(await run(['show','-s','--format=%P%n%T%n%s',existing])).split('\n')
+    if(parent!==p.base||actual!==tree||!subject?.startsWith('chore(law): checkpoint task #'+id+' in ')||
+       await run(['merge-base',existing,lane])!==existing)throw Error('Local receipt does not match this task, reviewed tree or branch history.')
+    return existing
+   }
+   const sha=await run(['commit-tree',tree,'-p',p.base], 'chore(law): checkpoint task #'+id+' in '+changed.join(', ').slice(0,75)+'\n\nPassed '+progress.profile+' on the indexed source. Reviewed for local use only.\n')
    await readRevision(dir,{...p,base:sha},signal)
    signal.throwIfAborted()
    // One transaction makes crash recovery idempotent. No worktree, checkout or user hooks.

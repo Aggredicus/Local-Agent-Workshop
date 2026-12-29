@@ -141,19 +141,20 @@ const bootstrap=`
  const result=cp.spawnSync(argv[0],argv.slice(1),{stdio:['ignore','inherit','inherit'],timeout:110000})
  process.exit(result.status??124)
 `
-export async function testProject(files,profile,signal){
+export async function testProject(files,profile,signal,{env,onName}={}){
  const argv=commands[profiles.indexOf(profile)]
  if(!argv||Object.keys(files).some(x=>!sourcePath(x)))throw Error('Unsupported test input.')
  const name='law-check-'+randomUUID()
+ onName?.(name)
  const args=['run','--rm','--pull=never','--name',name,'--network=none','--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--user=1000:1000','--pids-limit=100','--memory=1g','--cpus=2','--tmpfs','/work:rw,noexec,nosuid,nodev,size=96m,mode=1777','--tmpfs','/tmp:rw,noexec,nosuid,nodev,size=96m,mode=1777','--env','HOME=/tmp','--env','CI=true','--env','npm_config_offline=true','--env','npm_config_update_notifier=false','-i',image,'node','-e',bootstrap]
  try{
-  const output=await command('docker',args,{input:JSON.stringify({files,argv}),timeout:125000,signal,maxBuffer:256000})
+  const output=await command('docker',args,{input:JSON.stringify({files,argv}),timeout:125000,signal,env,maxBuffer:256000})
   const log=output.toString().slice(-3500)
   if(/(?:^|\n)\s*(?:# tests 0|ℹ tests 0|Ran 0 tests|0 passing)\b/.test(log))throw Error('No tests discovered.')
   return {passed:true,log}
  }catch(e){
   if(signal?.aborted||e.killed||e.code==='ERR_CHILD_PROCESS_STDIO_MAXBUFFER'){
-   await command('docker',['rm','-f',name],{timeout:10000}).catch(()=>{})
+   await command('docker',['rm','-f',name],{env,timeout:10000}).catch(()=>{})
    signal?.throwIfAborted()
    throw Error('Test exceeded time or log budget. Review before retrying.')
   }
