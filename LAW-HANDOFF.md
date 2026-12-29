@@ -7,3 +7,6 @@ Paths - app.js, index.html, workshop.css, server.mjs, project.mjs, continuity.mj
 Checks - local Windows Chrome UI and isolated preview passed, including the scan control, keyboard, reconnect, restart and accessibility checks. Agent, project, worker restart and delivery fixtures passed. Registry DNS prevented a clean local install. Existing dependencies matched the lockfile versions. Docker Desktop was unavailable, and local Git file transport was blocked by the sandbox. Require Windows and pinned Docker CI on the integrated head before promotion.
 
 Next - check the full CI results, review any failures, then exercise the desktop permission and input boundaries with regression tests. Accept only if a stale patch cannot commit, review retains its original task, and untrusted inputs cannot trigger external writes. No live model, phone, customer migration, installer or interrupted power test has been performed here. Preserve the preview designation.
+
+
+Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.

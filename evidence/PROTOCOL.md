@@ -1,4 +1,6 @@
-# LAW local evidence · protocol 1.0.0
+# LAW local evidence · protocol 1.0.1
+
+Version 1.0.1 applies the fixture to the shared test function, including the local approval recheck. Discard any previous comparison that used Docker during approval.
 
 ## Question and scope
 
