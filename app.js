@@ -132,12 +132,13 @@ function historyList(){
  const key=JSON.stringify([selected,filter,query,list,[...saved],cache.board.map(r=>r.review)])
  if(lastJobs===key)return
  lastJobs=key
+ const pendingReviews=new Set(cache.board.filter(r=>r.review==='Pending').map(r=>r.id))
  const old=document.activeElement?.dataset?.job
  $('jobs').replaceChildren(...list.map(j=>{
   const b=node('button'),meta=node('small'),dot=node('i'),time=node('time')
   dot.className='dot';b.dataset.state=j.status;b.dataset.job=j.id
   time.textContent=new Date(j.due).toLocaleDateString(undefined,{month:'short',day:'numeric'})
-  const pending=cache.board.some(r=>r.id===j.id&&r.review==='Pending')
+  const pending=pendingReviews.has(j.id)
   meta.append(dot,(saved.has(j.id)?'★ ':'')+j.kind+' · '+(pending?'Review':j.status),time)
   b.append(meta,node('span',j.title.split('\nLAW_CONTEXT_V1')[0]||'Task #'+j.id))
   if(j.id===selected){b.classList.add('active');b.setAttribute('aria-current','true')}
@@ -238,7 +239,7 @@ function renderResume(){
   a.href='#task-'+id;links.push(a)
   if(links.length===3)break
  }
- const box=$('resume')
+ const box=$('resumeTasks')
  const key=JSON.stringify(links.map(a=>a.textContent))
  if(box.dataset.key===key)return
  box.dataset.key=key;box.hidden=!links.length;box.replaceChildren(...links)
@@ -617,11 +618,33 @@ function showReview(j){
  $('approve').disabled=$('decline').disabled=busy
  $('reviewState').textContent=busy?'Checking the review decision…':r.reviewError||'No local commit yet.'
 }
+$('iterate').onclick=async()=>{
+ const j=activeJob,r=j.project
+ if(projectBusy||$('localGit').disabled){notify('Wait for the current repository operation.');return}
+ if(!confirm('Replace the Repository draft and scope with task #'+j.id+'? LAW will reopen local Git offline. No task will start.'))return
+ expected=null;forget();invalidate()
+ $('repo').value=r.repo;$('branch').value=r.branch;$('path').value=''
+ $('objective').value=j.prompt;$('expected').value=r.expected||''
+ $('attempts').value=r.attempts;$('allTargets').checked=r.all
+ $('startProject').value='';$('awake').checked=false
+ $('repoModel').value=online.includes(j.model)?j.model:'auto'
+ go('repository')
+ await scanBranch(true,true)
+ if(!projectIndex||projectIndex.repo!==r.repo||projectIndex.branch!==r.branch)return
+ const available=new Set(projectIndex.files.filter(f=>f.editable).map(f=>f.path))
+ targets=new Set(r.paths.filter(path=>available.has(path)))
+ $('profile').value=r.profile
+ showFiles();showLessons()
+ const changed=projectIndex.base!==(r.commit||r.base)
+ $('scanStatus').textContent+=' From #'+j.id+' · '+(changed?'Local head changed. ':'')+(targets.size!==r.paths.length?'Some targets unavailable. ':'')+'Review the new objective, scope and optional lessons before queuing.'
+ $('objective').focus()
+}
 function renderReport(j,same){
  const r=j.project
  $('trail').hidden=$('runReport').hidden=!r
  if(!r)return
  showReview(j)
+ $('iterate').hidden=!r.managed||!!r.delivery||!['Done','Failed'].includes(j.status)||r.review==='Pending'
  $('runSummary').textContent=(r.delivery?'Overnight · '+r.delivery.phase+(r.delivery.pr?' · PR #'+r.delivery.pr:'')+' · ':'')+(r.commit?'Local commit '+r.commit+' · ':r.managed?'Local Git · ':r.offline?'Offline snapshot · ':'')+r.repo+' · '+r.branch+' @ '+r.base.slice(0,12)+' · '+r.indexed+'/'+r.total+' indexed · '+r.profile+' · '+r.attempts+' attempts maximum · '+r.paths.join(', ')+(r.awake&&['Queued','Running'].includes(j.status)?' · Stay awake: '+cache.power:'')
  $('runLog').textContent=JSON.stringify({base:r.base,requireAll:r.all,requiredText:r.expected,reviewedLessons:r.lessons},null,2)+'\n'+r.log
  $('reportFile').onclick=()=>{

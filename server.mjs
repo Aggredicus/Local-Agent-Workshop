@@ -88,11 +88,13 @@ function priorTurns(id,preview=false){
  const context=[]
  let budget=9000
  while(context.length<(preview?4:8)&&budget>150){
-  const prior=sql("SELECT jobs.id,prompt,result FROM replies JOIN jobs ON jobs.id=replies.parent WHERE replies.id=? AND jobs.status='Done'").get(id)
+  const prior=sql("SELECT jobs.id,prompt,result,summary FROM replies JOIN jobs ON jobs.id=replies.parent LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
   if(!prior)break
   const excerpt=(text,max)=>text.length<=max?text:text.slice(0,max-18)+' [excerpt]'
   const prompt=excerpt(prior.prompt,Math.min(2200,Math.floor(budget/3)))
-  const answer=excerpt(prior.result,budget-prompt.length)
+  const run=prior.summary&&JSON.parse(prior.summary)
+  const evidence=run?.checks?.length?['Project #'+prior.id+' @ '+run.base.slice(0,12),run.profile,...run.checks].join(' · ')+'\n':''
+  const answer=excerpt(evidence+prior.result,budget-prompt.length)
   if(preview)context.unshift({id:prior.id,prompt,answer})
   else context.unshift({role:'user',content:prompt},{role:'assistant',content:answer})
   budget-=prompt.length+answer.length

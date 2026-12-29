@@ -98,7 +98,7 @@ try{
  const child=p.url()
  await p.click('#back')
  await p.reload()
- await p.click('#resume a')
+ await p.click('#resumeTasks a')
  await p.waitForURL(child)
  await p.waitForSelector('#question')
  assert.equal(await p.inputValue('#question'),'Unsent follow-up')

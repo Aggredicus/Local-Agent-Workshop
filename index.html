@@ -28,7 +28,7 @@
 <div class="page" id="workspace">
 <div id="compose">
 <div class="eyebrow">Workspace</div>
-<div id="resume" hidden></div>
+<div id="resumeTasks" hidden></div>
 <h1>New task</h1>
 <form id="form" class="panel">
 <div class="line"><nav id="modes" aria-label="Task type"></nav><select id="model" aria-label="Local model"><option value="auto">Auto · task routing</option></select></div>
@@ -69,7 +69,7 @@
 <div class="line"><button class="primary" id="approve">Recheck &amp; commit locally</button><button id="decline">Decline patch</button></div>
 <p id="reviewState" role="status"></p>
 </div>
-<button id="reportFile">Export report</button>
+<div class="line"><button id="reportFile">Export report</button><button id="iterate" hidden>Prepare next iteration</button></div>
 <div id="learn" hidden><hr><h2>Review a lesson</h2>
 <p id="finding"></p>
 <label>Guidance for future runs of this repository and test profile<textarea id="lesson" maxlength="500" placeholder="What should LAW do differently next time?"></textarea></label>

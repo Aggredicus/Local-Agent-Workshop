@@ -166,9 +166,9 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #gitInfo pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:200px;overflow:auto}
 #chain select{max-width:100%}
 
-#resume{display:grid;gap:6px;margin:12px 0 22px}
-#resume a,#turns article,#decision{border-left:3px solid var(--accent);background:#142725;padding:12px 16px;border-radius:4px 10px 10px 4px;overflow-wrap:anywhere}
-#resume a:hover{background:#1c3935}
+#resumeTasks{display:grid;gap:6px;margin:12px 0 22px}
+#resumeTasks a,#turns article,#decision{border-left:3px solid var(--accent);background:#142725;padding:12px 16px;border-radius:4px 10px 10px 4px;overflow-wrap:anywhere}
+#resumeTasks a:hover{background:#1c3935}
 #turns article{margin-top:12px;background:var(--bg);border-color:var(--line)}
 #turns a,#milestone{color:var(--accent)}
 #turns p{white-space:pre-wrap;color:var(--ink)}

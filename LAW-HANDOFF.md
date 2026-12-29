@@ -8,6 +8,10 @@ Passed on Windows with existing dependencies — `npm.cmd test`, `npm.cmd run te
 
 Chrome milestone — app.js, index.html and workshop.css show bounded thread context, resume links, selected checks, scope and review controls. README.md covers use and verification. Passed `node test-ui.mjs` with Playwright Chrome and the existing Studio bundle (draft reload, context, accessibility and mobile), plus `node test-review.mjs --live` with installed qwen2.5-coder:7b, real Docker, restart, mobile Chrome, dismissed confirmation, fresh checks and a temporary local commit.
 
-Next — carry the selected test evidence into project follow-ups and verify lesson reuse from a reviewed run. Accept when a follow-up can see its parent’s check results and a new run can use guidance only after explicit opt-in. Recheck the deterministic Chrome fixture and full suite in an isolated copy.
+Iteration milestone — server.mjs adds the original test profile and check outcomes to project reply context without raw logs. Prepare next iteration in app.js/index.html asks before replacing a draft, restores eligible scope offline and clears scheduling and lesson opt-in. test-review.mjs checks that the next planned task uses the approved base, with guidance only after opt-in. A duplicate HTML ID found during review is fixed and covered.
+
+Verified — Windows `npm.cmd run check` passed in a disposable source copy with existing node_modules, including build, Chrome, accessibility and mobile. Both review smoke modes passed with offline Docker. The final fixture run additionally rejected a stale second proposal after approval advanced law-local. No npm ci or image pull. The live test edited a small synthetic module, not installed LAW. Draft replies are tab-scoped. Old jobs may lack structured checks. Local approval is separate from the existing operator-authorized overnight controller.
+
+Resume — read README.md “Resume and review locally”. Run `node test-review.mjs` for a disposable check. Next priority is a failed fresh-check regression. Use an isolated fixture with an injected failing recheck and assert unchanged Git head, visible error, retained evidence and successful retry only after fresh approval.
 
 Deferred previous task — change the Repository scan label to Scan public branch in index.html, keeping the scan ID and binding. Verify npm test and Chrome visible text separately.

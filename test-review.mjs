@@ -88,6 +88,7 @@ try{
  assert.equal(await pending(id),candidate)
  const decide=(decision,extra)=>api('project-review',{id,candidate,decision,...extra})
  await assert.rejects(decide('approve',{candidate:'wrong'}),/pending patch/)
+ let stale
  if(!live){
   await api('project-scan',{...q,managed:true,offline:true})
   const second=await queue()
@@ -99,13 +100,16 @@ try{
   assert.equal((await decide('decline',{id:second,candidate:other})).review,'Declined')
   await assert.rejects(decide('approve',{id:second,candidate:other}),/pending patch/)
   assert.equal((await openGit(data,q)).base,first)
+  const staleId=await queue()
+  stale={id:staleId,candidate:await pending(staleId)}
  }
  const {chromium}=await import('playwright-core')
  browser=await chromium.launch({channel:'chrome',headless:true})
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.on('pageerror',e=>console.error(e.message))
  await page.goto(base)
- await page.click('#resume a')
+ assert.equal(await page.evaluate(()=>new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size===document.querySelectorAll('[id]').length),true)
+ await page.click('#resumeTasks a[href="#task-'+id+'"]')
  await page.waitForSelector('#approve')
  assert.match(await page.innerText('#checks'),/Baseline failed/)
  assert.match(await page.innerText('#changed'),/a\.mjs/)
@@ -124,6 +128,38 @@ try{
  assert.equal(await run(['diff','--name-only',first,commit]),'a.mjs')
  assert.equal((await api('job/'+id)).project.recheck,'Passed')
  await assert.rejects(decide('approve'),/pending patch/)
+ if(stale){
+  await assert.rejects(decide('approve',stale),/Local branch changed/)
+  assert.equal((await openGit(data,q)).base,commit)
+  assert.equal((await api('job/'+stale.id)).project.review,'Pending')
+ }
+ const reply=await api('queue',{parent:id,kind:'Ask',model,prompt:'Which test profile ran?',due:Date.now()+360000})
+ assert.match((await api('job/'+reply.id)).context[0].answer,/node --test · Baseline failed .*Attempt \d+ passed/)
+ await api('cancel',{id:reply.id})
+ await page.fill('#lesson','Keep the exported name stable.')
+ await page.click('#keepLesson')
+ await page.waitForFunction(()=>document.querySelector('#lessonState').textContent.includes('Approved'))
+ const before=(await api('state')).jobs.length
+ page.once('dialog',dialog=>dialog.accept())
+ await page.click('#iterate')
+ await page.waitForSelector('#scopePanel')
+ assert.equal(await page.inputValue('#objective'),task.prompt)
+ assert.equal(await page.inputValue('#profile'),task.profile)
+ assert.match(await page.innerText('#targetCount'),/a\.mjs/)
+ assert.match(await page.innerText('#priorNotes'),/Keep the exported name stable/)
+ assert.equal(await page.isChecked('#useNotes'),false)
+ assert.equal((await api('state')).jobs.length,before)
+ for(const enabled of [false,true]){
+  if(enabled)await page.check('#useNotes')
+  const response=page.waitForResponse(r=>r.url()===base+'/project-run')
+  await page.click('#planTask')
+  const plan=await (await response).json()
+  assert.ok(plan.id,plan.error)
+  const next=await api('job/'+plan.id)
+  assert.equal(next.status,'Planned')
+  assert.equal(next.project.base,commit)
+  assert.deepEqual(next.project.lessons.map(l=>l.id),enabled?[id]:[])
+ }
  console.log('Review, restart, scoped local commit and replay checks passed with Docker and '+(live?'local Ollama':'fixture model'))
 }finally{
  await browser?.close()
