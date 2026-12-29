@@ -13,12 +13,14 @@ Enable LAW to operate as a local-first software engineering agent, with discover
 | P03 | File, terminal, Git and testing adapters | Scoped edits, bounded commands, local commits and verified recovery |
 | P04 | Persistent engineering memory and evidence | Retrieve relevant task history; distinguish output from verified completion |
 | P05 | Docker and native host services | Cached pinned image, no network/pulls, isolated resources; Windows first, Linux adapter later |
-| P06 | Desktop perception and interaction | Screenshot, accessibility tree, window focus, mouse, keyboard, observe-act-verify in disposable test app |
+| P06 | [Freefall](FREEFALL.md): independent desktop perception and interaction | Target-bound observation, authorized input, verified outcome and emergency stop in a disposable test app |
 | P07 | Browser, IDE, debugger and package tools | Prefer structured APIs; explicit approval for network/install |
 | P08 | Model routing and specialist coordination | Matched-task comparisons, resource locks, independent review |
 | P09 | Extensible MCP/API/tool adapters | Missing capability can be proposed, tested and reviewed; never self-grant permissions |
 | P10 | Benchmark runner, BI and recursive improvement | Baseline versus candidate, held-out cases, local evidence, rollback |
 | P11 | Remote/Discord and production hardening | Authenticated scoped access, no public worker exposure |
+
+Freefall's [independent design specification](FREEFALL.md) defines requirements, architecture, acceptance fixtures, original-development rules and dependency provenance. Do not derive implementation or UI from another product.
 
 Security and recovery are cross-cutting prerequisites, not deferred phases. Native desktop service must run in the authorized user session, not a privileged Docker container. Require target-window verification, stale observation rejection, bounded action counts, emergency stop, credential redaction and audit. No unattended access to sensitive applications or security settings. Keep policy, approval and release gates outside the agent's unilateral control.
 
