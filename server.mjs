@@ -216,6 +216,7 @@ async function reviewProject({id,decision,candidate},recoveryOnly=false){
   if(!receipt){
    if((await openGit(root,p,false,signal)).base!==p.base)throw Error('Local branch changed. Reopen Git and replan.')
    const outcome=await testProject(files,s.profile,signal)
+   if(outcome.passed)delete s.reviewError
    s.recheck=outcome.passed?'Passed':'Failed'
    save('Local review · '+s.recheck,outcome.log)
    if(!outcome.passed)throw Error('Fresh checks failed. Inspect the run log.')
@@ -226,8 +227,11 @@ async function reviewProject({id,decision,candidate},recoveryOnly=false){
   save((receipt?'Recovered local commit':'Committed locally')+' · '+s.commit)
   return {review:s.review,commit:s.commit}
  }catch(e){
-  s.reviewError=e.message.slice(0,400)
-  save('Review stopped',s.reviewError)
+  const message=e.message.slice(0,400)
+  if(!recoveryOnly||s.reviewError!==message){
+   s.reviewError=message
+   save('Review stopped',message)
+  }
   throw e
  }finally{reviewing=null}
 }

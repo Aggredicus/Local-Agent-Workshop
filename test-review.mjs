@@ -60,15 +60,23 @@ try{
  await integrate(dir,first)
  for(const file of ['delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','package.json','router.mjs','repository.mjs','app.js','index.html','workshop.css','mark.svg','icons.js'])copyFileSync(file,join(root,file))
  if(!live){mock.listen(17593,'127.0.0.1');await once(mock,'listening')}
- let source=readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593')
- // Inject one failing assertion only in the disposable review container.
- // The retry and all live checks use the unchanged candidate.
- if(!live)source=source.replace('let reviewing=null','let reviewing=null,failOnce=true')
-  .replace('await testProject(files,s.profile,signal)',"await testProject(failOnce?(failOnce=false,{...files,'test.mjs':'throw Error(\\'fixture recheck failure\\')'}):files,s.profile,signal)")
- // Exit the disposable worker after Git returns, before the SQLite completion update.
- const boundary="  s.review='Committed'"
- assert.ok(source.includes(boundary))
- writeFileSync(join(root,'server.mjs'),live?source:source.replace(boundary,'  process.exit(86)\n'+boundary))
+ const source=readFileSync('server.mjs','utf8').replaceAll('17461','17592').replaceAll('11434',live?'11434':'17593')
+ // Faults exist only in the disposable worker. Live runs never inject them.
+ function stageWorker(boundary,code){
+  let workerSource=source
+  if(boundary){
+   assert.ok(source.includes(boundary))
+   workerSource=source.replace(boundary,'  process.exit('+code+')\n'+boundary)
+  }
+  if(code===85){
+   // First approval fails its container check. The second passes but exits before Git.
+   workerSource=workerSource.replace('let reviewing=null','let reviewing=null,failOnce=true')
+    .replace('await testProject(files,s.profile,signal)',"await testProject(failOnce?(failOnce=false,{...files,'test.mjs':'throw Error(\\'fixture recheck failure\\')'}):files,s.profile,signal)")
+  }
+  writeFileSync(join(root,'server.mjs'),workerSource)
+ }
+ if(live)stageWorker()
+ else stageWorker('  s.commit=await commitVerified(',85)
  await start()
  const scan=await api('project-scan',{...q,managed:true,offline:true})
  assert.equal(scan.base,first)
@@ -136,30 +144,45 @@ try{
   assert.equal((await openGit(data,q)).base,first)
   assert.equal(await pending(id),candidate)
  }
- const exit=live?null:once(worker,'exit',{signal:AbortSignal.timeout(165000)})
- page.once('dialog',dialog=>dialog.accept())
- await page.click('#approve')
- let receipt
- if(!live){
-  assert.equal((await exit)[0],86)
+ async function approveUntilExit(code){
+  const exit=code&&once(worker,'exit',{signal:AbortSignal.timeout(165000)})
+  page.once('dialog',dialog=>dialog.accept())
+  await page.click('#approve')
+  if(!code)return
+  assert.equal((await exit)[0],code)
   await page.goto('about:blank')
-  receipt=await run(['rev-parse','refs/law/jobs/'+id])
-  assert.equal(await run(['rev-parse','refs/heads/law-local']),receipt)
   const db=new DatabaseSync(join(data,'jobs.sqlite'))
   try{
    const interrupted=JSON.parse(db.prepare('SELECT summary FROM projects WHERE id=?').get(id).summary)
    assert.equal(interrupted.review,'Pending')
    assert.equal(interrupted.recheck,'Passed')
+   assert.equal(interrupted.reviewError,undefined)
    assert.equal(interrupted.candidate,candidate)
    assert.equal(interrupted.commit,undefined)
   }finally{db.close()}
-  writeFileSync(join(root,'server.mjs'),source)
+ }
+ if(live)await approveUntilExit()
+ else{
+  await approveUntilExit(85)
+  stageWorker("  s.review='Committed'",86)
+  await start()
+  assert.equal(await pending(id),candidate)
+  assert.equal(await run(['rev-parse','refs/heads/law-local']),first)
+  assert.equal(await run(['for-each-ref','--format=%(objectname)','refs/law/jobs/'+id]),'')
+  assert.equal((await api('state')).board.find(r=>r.id===id).sha,null)
+  console.log('No receipt after interrupted check, still pending explicit approval')
+  await page.goto(base+'/#task-'+id)
+  await page.waitForSelector('#approve')
+  await approveUntilExit(86)
+  const receipt=await run(['rev-parse','refs/law/jobs/'+id])
+  assert.equal(await run(['rev-parse','refs/heads/law-local']),receipt)
+  stageWorker()
   await start()
   const recovered=(await api('job/'+id)).project
   assert.equal(recovered.commit,receipt)
   assert.equal(recovered.review,'Committed')
   assert.equal(recovered.reviewError,undefined)
-  assert.equal(recovered.log.match(/Local review · Passed/g)?.length,1)
+  assert.equal(recovered.log.match(/Local review · Passed/g)?.length,2)
   assert.equal(recovered.log.match(/Recovered local commit/g)?.length,1)
   assert.equal((await api('state')).board.find(r=>r.id===id).sha,receipt)
   await assert.rejects(decide('approve'),/pending patch/)

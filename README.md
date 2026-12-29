@@ -46,7 +46,7 @@ Restart the same worker with its original data directory. Before processing queu
 
 Without a receipt the task stays pending. Check the local history before approving again. A mismatch leaves the decision unresolved. Preserve the database and Git directory together for inspection. This handles worker interruption and assumes intact storage.
 
-To reproduce from the checkout with existing dependencies, run `node test-continuity.mjs` and then `node test-review.mjs` without `--live`. The second command needs Chrome and the running engine with the pinned image cached. It exits only its temporary worker after Git succeeds, verifies the pending SQLite row and restarts twice. Expect “Interrupted approval recovered once” and a passing review suite. It checks the SHA, single commit, single recovery event, replay rejection and the board in Chrome. Fault injection is confined to the temporary copy.
+To reproduce from the checkout with existing dependencies, run `node test-continuity.mjs` and then `node test-review.mjs` without `--live`. The second command needs Chrome and the running engine with the pinned image cached. It first exits the temporary worker after the passing recheck, verifies no receipt or commit exists and confirms the proposal again. It then exits after Git succeeds, verifies the pending SQLite row and restarts twice. Expect “Interrupted approval recovered once” and a passing review suite. It checks the SHA, single commit, single recovery event, replay rejection and the board in Chrome. Fault injection is confined to the temporary copy.
 
 ## GitHub delivery and offline continuation
 
