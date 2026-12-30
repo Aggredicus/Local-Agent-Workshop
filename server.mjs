@@ -129,14 +129,14 @@ function priorTurns(id,preview=false){
  const context=[]
  let budget=9000
  while(context.length<(preview?4:8)&&budget>150){
-  const prior=sql("SELECT jobs.id,prompt,result,summary FROM replies JOIN tasks jobs ON jobs.id=replies.parent AND jobs.agent=(SELECT agent FROM tasks WHERE id=replies.id) LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
+  const prior=sql("SELECT jobs.id,jobs.model,jobs.due,prompt,result,summary FROM replies JOIN tasks jobs ON jobs.id=replies.parent AND jobs.agent=(SELECT agent FROM tasks WHERE id=replies.id) LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
   if(!prior)break
   const excerpt=(text,max)=>text.length<=max?text:text.slice(0,max-18)+' [excerpt]'
   const prompt=excerpt(prior.prompt,Math.min(2200,Math.floor(budget/3)))
   const run=prior.summary&&JSON.parse(prior.summary)
   const evidence=run?.checks?.length?['Project #'+prior.id+' @ '+run.base.slice(0,12),run.profile,...run.checks].join(' · ')+'\n':''
   const answer=excerpt(evidence+prior.result,budget-prompt.length)
-  if(preview)context.unshift({id:prior.id,prompt,answer})
+  if(preview)context.unshift({id:prior.id,model:prior.model,due:prior.due,prompt,answer})
   else context.unshift({role:'user',content:prompt},{role:'assistant',content:answer})
   budget-=prompt.length+answer.length
   id=prior.id
@@ -631,7 +631,9 @@ server.on('request',async(req,res)=>{
   res.end(type==='application/json'?JSON.stringify(data):data)
  }
  try{
-  if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return send({},403)
+  // A link can open the empty UI shell. Cross-site requests can never read or write worker data.
+  const landing=req.method==='GET'&&req.url==='/modes.html'&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document'
+  if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site'&&!landing)return send({},403)
   if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,freefall,owner:preview.owner,session:preview.session}:{})})
   await recovery
   if(stopping)return send({error:'Preview closing.'},503)

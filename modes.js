@@ -98,7 +98,8 @@ window.addEventListener('hashchange',switchMode)
 switchMode()
 function openDialog(history){
  $('heading').textContent=history?'Chat history':'Workshop'
- $('recent').hidden=!history
+ $('findChat').hidden=$('recent').hidden=!history
+ $('findChat').value=''
  $('links').hidden=history
  $('drawer').showModal()
 }
@@ -151,6 +152,19 @@ function restoreDraft(){
  const draft=!demo&&read(draftKey())
  $('message').value=typeof draft==='string'?draft:''
 }
+const chatLog=$('log')
+function checkScroll(){
+ $('latest').hidden=chatLog.hidden||chatLog.scrollHeight-chatLog.clientHeight-chatLog.scrollTop<70
+}
+chatLog.onscroll=checkScroll
+$('latest').onclick=()=>{chatLog.scrollTop=chatLog.scrollHeight;chatLog.focus();checkScroll()}
+const clock=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})
+function timeLabel(ms){
+ const date=new Date(ms),el=make('time',clock.format(date))
+ el.dateTime=date.toISOString()
+ el.title=date.toLocaleString()
+ return el
+}
 function renderChat(){
  const log=$('log')
  const follow=log.scrollHeight-log.scrollTop-log.clientHeight<68||log.dataset.id!==String(selected?.id)
@@ -158,6 +172,8 @@ function renderChat(){
  $('welcome').hidden=!!selected
  $('chat').classList.toggle('thread',!!selected)
  log.hidden=!selected
+ $('message').placeholder=selected?'Write a follow-up…':'Ask anything…'
+ $('message').setAttribute('aria-label',selected?'Follow-up message':'Message')
  log.dataset.id=selected?.id
  log.replaceChildren()
  if(selected){
@@ -167,7 +183,14 @@ function renderChat(){
    const question=make('div',t.prompt)
    question.className='question'
    const state=t.status&&t.status!=='Done'?' · '+t.status:''
-   article.append(question,make('small',(demo?'Sample reply':t.model||'Workshop')+state),reply)
+   const meta=make('small',(demo?'Sample reply':t.model||'Workshop')+state)
+   if(t.due)meta.append(' · ',timeLabel(t.due))
+   if(t!==selected&&t.id&&!demo){
+    const branch=make('button','Reply from here')
+    branch.onclick=()=>selectChat(t.id).then(()=>$('message').focus()).catch(warn)
+    meta.append(branch)
+   }
+   article.append(question,meta,reply)
    answer(reply,t.answer||t.result||(busy(t)?'Waiting for a response…':t.status))
    if(t.status==='Failed'||t.status==='Cancelled'){
     const retry=make('button','Edit and retry')
@@ -182,7 +205,7 @@ function renderChat(){
   }
   log.scrollTop=follow?log.scrollHeight:offset
  }
- controls()
+ checkScroll();controls()
 }
 let ticket=0
 async function selectChat(id,initialRestore=false){
@@ -195,14 +218,21 @@ async function selectChat(id,initialRestore=false){
   if(!initialRestore)saveDraft()
   selected=job
   if(!demo)remember('chat',id||null)
+  if(job&&!demo&&job.model&&[...$('model').options].some(o=>o.value===job.model)&&!initialRestore){
+   $('model').value=job.model;remember('model',job.model)
+  }
   restoreDraft();renderChat()
  }finally{if(stamp===ticket){loading=false;controls()}}
 }
 $('fresh').onclick=()=>{if(!submitting)selectChat(null).then(()=>$('message').focus()).catch(warn)}
+$('findChat').oninput=()=>{
+ const term=$('findChat').value.trim().toLowerCase()
+ for(const b of $('recent').children)b.hidden=!b.textContent.toLowerCase().includes(term)
+}
 $('history').onclick=()=>{
  const list=$('recent');list.replaceChildren()
  for(const row of jobs.filter(j=>j.kind==='Ask')){
-  const b=make('button',row.agent+' · '+(row.title||row.prompt).slice(0,80)+' · '+row.status)
+  const b=make('button',(row.title||row.prompt||'Conversation').slice(0,80)+'\n'+[row.agent,row.model,row.status,row.due&&new Date(row.due).toLocaleString()].filter(Boolean).join(' · '))
   b.onclick=()=>{$('drawer').close();selectChat(row.id).catch(warn)}
   list.append(b)
  }
@@ -227,13 +257,13 @@ $('compose').onsubmit=async e=>{
   let job
   if(demo){
    const index=starters.findIndex(b=>b.dataset.example===prompt)
-   const result=examples[index]||'This browser demo uses sample replies. Choose New chat and try a suggested prompt, or use the Windows app with Ollama to answer your own questions.'
-   const context=selected?[...selected.context,{prompt:selected.prompt,answer:selected.result}].slice(-4):[]
+   const result=examples[index]||'This is a sample conversation. Open live chat below to use your installed models. Your message stays in this tab.'
+   const context=selected?[...selected.context,{id:selected.id,model:selected.model,due:selected.due,prompt:selected.prompt,answer:selected.result}].slice(-4):[]
    job={...data,id:jobs.length+1,status:'Done',result,context}
-  }else job={...data,...await api('queue',data),status:'Queued',context:selected?[...(selected.context||[]),{prompt:selected.prompt,answer:selected.result}].slice(-4):[]}
+  }else job={...data,...await api('queue',data),status:'Queued',context:selected?[...(selected.context||[]),{id:selected.id,model:selected.model,due:selected.due,prompt:selected.prompt,answer:selected.result}].slice(-4):[]}
   jobs.unshift(job)
   field.value='';saveDraft();selected=job
-  if(!demo){remember('chat',job.id);revision=''}
+  if(!demo){remember('chat',job.id);revision='';scheduleRefresh(100)}
   renderChat();field.focus()
  }catch(err){warn(err.message+' Check History before retrying.')}
  finally{submitting=false;controls()}
@@ -335,17 +365,23 @@ $('launch').onclick=async()=>{
  finally{$('launch').disabled=false}
 }
 function updateModels(id,names){
- const menu=$(id),prior=menu.value||read(id)||'auto'
+ const menu=$(id),prior=(menu.dataset.key?menu.value:read(id))||'auto'
  const key=JSON.stringify(names)
  if(menu.dataset.key===key)return
  menu.dataset.key=key
- menu.replaceChildren(new Option('Auto select','auto'),...names.map(n=>new Option(n,n)))
+ menu.replaceChildren(new Option('Auto · '+names.length+' models','auto'),...names.map(n=>new Option(n,n)))
  if(prior!=='auto'&&!names.includes(prior)){const missing=new Option(prior+' · unavailable',prior);missing.disabled=true;menu.add(missing)}
  menu.value=prior
 }
 for(const id of ['model','teamModel'])$(id).onchange=()=>{remember(id,$(id).value);controls()}
-let revision='',initial=true
+let revision='',initial=true,refreshTimer,refreshing=false
+function scheduleRefresh(delay){
+ clearTimeout(refreshTimer)
+ refreshTimer=setTimeout(refresh,delay)
+}
 async function refresh(){
+ if(refreshing)return
+ refreshing=true
  try{
   const state=await api('state?revision='+revision)
   if(state.jobs){jobs=state.jobs;revision=state.revision}
@@ -387,12 +423,14 @@ async function refresh(){
   $('schedule').textContent=$('reason').textContent='Worker unavailable. Reconnecting…'
  }finally{
   controls()
-  setTimeout(refresh,busy(selected)||team.some(m=>busy(m.job))?600:2600)
+  refreshing=false
+  scheduleRefresh(busy(selected)||team.some(m=>busy(m.job))?600:2600)
  }
 }
 if(demo){
  $('connection').textContent='Browser demo'
  $('model').replaceChildren(new Option('Sample replies','auto'))
+ $('message').placeholder='Try a sample below or open live chat…'
  $('model').disabled=true
  $('schedule').textContent='Sample answers for the notes app · No agents run in this demo.'
  $('goal').value='Plan a simple offline notes app.'

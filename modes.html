@@ -26,10 +26,13 @@
  <div id="welcome"><img class="orbit" src="./orbit.svg" alt="" width="252" height="216">
  <h1>What shall we build?</h1></div>
  <div id="log" role="log" aria-label="Conversation" tabindex="0" hidden></div>
+ <button id="latest" hidden>Latest ↓</button>
  <form id="compose">
   <textarea rows="2" id="message" aria-label="Message" placeholder="Ask anything…" maxlength="5000" required></textarea>
   <div class="row">
-   <select id="model" aria-label="Chat model"><option value="auto">Auto select</option></select>
+   <select id="model" aria-label="Chat model"><option value="auto">Finding local models…</option></select>
+   <a class="local" id="manage" href="/#models">Models</a>
+   <a class="demo" id="live" href="http://127.0.0.1:17464/modes.html#chat" rel="noreferrer noopener" target="_blank">Open live chat ↗</a>
    <button id="send" class="primary" aria-label="Send message" data-i="up" disabled></button>
    <button type="button" id="stop" hidden>Stop</button>
   </div>
@@ -40,7 +43,7 @@
   <button data-i="branch" data-example="Review this change for edge cases: const limit = input || 10">Review a change</button>
  </div>
  <div class="tools"><button data-i="clock" id="history">History</button><button data-i="plus" id="fresh">New chat</button></div>
- <p class="demo note">Sample replies · Choose a prompt to try the flow.</p>
+ <p class="demo note">Sample replies only. For your own prompts, start Workshop on this PC and open live chat.</p>
  <p class="local note" id="reason"></p>
 </section>
 <section hidden id="studio" aria-label="3D Studio">
@@ -85,6 +88,7 @@
 <div id="error" role="alert" hidden><span></span><button aria-label="Dismiss" data-i="x"></button></div>
 <dialog id="drawer" aria-labelledby="heading">
  <div class="row"><h2 id="heading">Workshop</h2><button aria-label="Close" data-i="x"></button></div>
+ <input id="findChat" type="search" placeholder="Search prompts or models" aria-label="Search chat history" hidden>
  <div id="recent"></div>
  <div id="links">
   <div class="local">

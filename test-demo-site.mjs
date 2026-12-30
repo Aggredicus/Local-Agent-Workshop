@@ -18,6 +18,7 @@ try{
  await page.goto(new URL('./_site/index.html',import.meta.url).href)
  const open=name=>page.getByRole('link',{name,exact:true}).click()
  const button=name=>page.getByRole('button',{name,exact:true}).click()
+ assert.equal(await page.locator('#live').getAttribute('href'),'http://127.0.0.1:17464/modes.html#chat')
  await button('Write code')
  await page.locator('#log pre').waitFor()
  assert.match(await page.locator('#log').innerText(),/new Set/)

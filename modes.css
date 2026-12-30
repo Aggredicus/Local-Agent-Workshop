@@ -122,3 +122,12 @@ dialog label{display:block;border-top:1px solid var(--line);border-radius:0}
  .thread #compose{padding:10px}
 }
 @media(max-height:530px){.orbit{display:none}#chat.thread{height:auto}#log{max-height:65dvh}}
+#live{background:var(--iris);color:var(--night);font-weight:650;margin-right:auto}
+#manage{margin-right:auto;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+#model{max-width:calc(100% - 158px)}
+#findChat{padding:10px 12px;border:1px solid var(--line);background:var(--night);width:100%;border-radius:12px;margin:8px 0}
+#recent button{white-space:pre-line;font-weight:400}
+#log small button{display:inline-flex;font-size:12px;min-height:30px;margin-left:6px}
+#latest{background:var(--raised);min-height:30px}
+time{font-variant-numeric:tabular-nums}
+@media(max-width:560px){html[data-demo] #model{display:none}#live{font-size:13px}#model{font-size:13px;max-width:calc(100% - 127px)}#manage{padding:0 6px}}

@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.5.0-rc.4    Windows release candidate
+LOCAL AGENT WORKSHOP    0.5.0-rc.5    Windows release candidate
 
 Start here
 
