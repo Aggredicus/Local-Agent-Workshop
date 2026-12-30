@@ -32,6 +32,8 @@ db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT 
 db.exec("CREATE TABLE IF NOT EXISTS routes(id INTEGER PRIMARY KEY, reason TEXT)")
 db.exec("CREATE TABLE IF NOT EXISTS replies(id INTEGER PRIMARY KEY, parent INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS replies_parent ON replies(parent); CREATE INDEX IF NOT EXISTS jobs_due ON jobs(status,due,id)")
 const sql=q=>db.prepare(q)
+const freefall=preview?.freefall===true
+if(freefall)db.exec('CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY, prompt TEXT, at INTEGER)')
 // Existing jobs (including repository work) belong to Main without rewriting history.
 const agents=['Main','Scout','Builder']
 db.exec(`CREATE TABLE IF NOT EXISTS job_agents(id INTEGER PRIMARY KEY,agent TEXT NOT NULL);
@@ -594,7 +596,7 @@ server.on('request',async(req,res)=>{
  }
  try{
   if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return send({},403)
-  if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,owner:preview.owner,session:preview.session}:{})})
+  if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,freefall,owner:preview.owner,session:preview.session}:{})})
   await recovery
   if(stopping)return send({error:'Preview closing.'},503)
   if(req.method==='GET'&&['/workshop.css','/mark.svg','/favicon.ico'].includes(req.url)){
@@ -603,10 +605,12 @@ server.on('request',async(req,res)=>{
   }
   if(req.method==='GET'&&['/','/studio.html'].includes(req.url)){
    const html=readFileSync(new URL(req.url==='/'?'index.html':'studio.html',import.meta.url),'utf8')
+   if(freefall)return send(html.replaceAll('Local Agent Workshop','LAW Freefall').replace('<html lang="en">','<html lang="en" data-preview data-freefall>').replace('setup standardOnly','setup').replace('startPaths standardOnly','startPaths'),200,'text/html')
    return send(preview?html.replaceAll('Local Agent Workshop','LAW Preview').replace('<html lang="en">','<html lang="en" data-preview>'):html,200,'text/html')
   }
   if(req.method==='GET'&&['/scope.mjs','/icons.js','/app.js','/studio.js'].includes(req.url))return send(readFileSync(new URL(req.url.slice(1),import.meta.url)),200,'text/javascript')
   if(req.headers['x-forge']!=='1')return send({},403)
+  if(freefall&&req.method==='GET'&&req.url==='/inbox')return send(sql('SELECT id,prompt FROM inbox ORDER BY at DESC').all())
   if(req.method==='GET'&&(req.url==='/state'||req.url.startsWith('/state?revision='))){
    let inventory=[],ollamaOnline=false
    try{inventory=await cachedInventory();ollamaOnline=true}catch{}
@@ -665,6 +669,20 @@ server.on('request',async(req,res)=>{
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(preview){
    if(stopping)return send({error:'Preview closing.'},503)
+   if(freefall&&req.url==='/sandbox'){
+    if(exclusive||running.size||scanning||reviewing!==null)return send({error:'Worker busy. Wait for the active task.'},409)
+    exclusive=true
+    try{return send(await (await import('./sandbox-manager.mjs')).manage(input))}
+    catch(e){return send({error:e.message},400)}
+    finally{exclusive=false}
+   }
+   if(freefall&&req.url==='/inbox'){
+    if(typeof id!=='string'||!/^\d{16,21}$/.test(id))return send({},400)
+    if(input.dismiss===true){sql('DELETE FROM inbox WHERE id=?').run(id);return send({ok:true})}
+    if(input.session!==preview.session||typeof prompt!=='string'||!prompt.trim()||prompt.length>1800||
+     sql('SELECT count(*) n FROM inbox').get().n>=20)return send({},400)
+    return send({saved:!!sql('INSERT OR IGNORE INTO inbox VALUES(?,?,?)').run(id,prompt.trim(),Date.now()).changes})
+   }
    if(req.url==='/preview-stop'){
     if(input.session!==preview.session)return send({error:'Preview session changed.'},409)
     if(running.size||exclusive||scanning||reviewing!==null)return send({error:'Preview busy. Wait for active work to finish.'},409)
@@ -673,8 +691,8 @@ server.on('request',async(req,res)=>{
     server.close(()=>{db.close();preview.lock.close();process.exit(0)})
     return
    }
-   if(!['/pause','/parallel','/preference','/project-review','/project-feedback','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
-      pkg||input.pickFolder||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
+   if(!(freefall&&req.url==='/project-setup')&&!['/pause','/parallel','/preference','/project-review','/project-feedback','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
+      pkg||input.pickFolder&&!freefall||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
     return send({error:'Only local operations are available in preview.'},403)
   }
   if(req.url==='/project-feedback'){

@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict'
 import {capabilities,openFixture} from './freefall.mjs'
+import {selectSize,manage,sizes} from './sandbox-manager.mjs'
+const limits={running:[],total:67e9}
+assert.equal(selectSize('auto',limits),2)
+for(const size of sizes)assert.equal(selectSize(size,limits),size)
+limits.running.push({size:64,healthy:true})
+assert.equal(selectSize('auto',limits),64)
+assert.throws(()=>selectSize(8,limits),/exceed/)
+assert.throws(()=>selectSize(3,limits),/Unsupported/)
+await assert.rejects(manage({action:'shell',size:2}),/Invalid/)
 
 const scope={session:'demo',target:'test-form',allow:['observe','fill','preview'],budget:4,durationMs:5000}
 const wire=x=>JSON.parse(JSON.stringify(x))

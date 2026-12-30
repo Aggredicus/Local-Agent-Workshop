@@ -1,5 +1,6 @@
 import {feasible,scopeReview,scopeWarning} from './scope.mjs'
 const previewMode=document.documentElement.hasAttribute('data-preview')
+const freefall=document.documentElement.hasAttribute('data-freefall')
 const $=id=>document.getElementById(id)
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
 function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
@@ -7,13 +8,55 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='sandbox'?460000:path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
  return obj
 }
 let selected,mode='Ask',filter='All',online=[],busy=false,raw=false,activeJob=null,cache=null,lastJobs='',page='',timer=0,turn=0
+if(freefall){
+ $('sandbox').hidden=$('inbox').hidden=false
+ const controls=[$('sizeGB'),$('inspectBox'),$('startBox'),$('testBox'),$('stopBox')]
+ $('sizeGB').onchange=()=>$('stopBox').disabled=$('sizeGB').value==='auto'
+ for(const [id,action] of [['inspectBox','status'],['testBox','test'],['startBox','start'],['stopBox','stop']]){
+  $(id).onclick=async()=>{
+   const size=Number($('sizeGB').value)||'auto'
+   if(action==='stop'&&!confirm('Stop the '+size+' GB LAW sandbox? Temporary sandbox data will be lost.'))return
+   for(const el of controls)el.disabled=true
+   const status=$('boxStatus')
+   status.textContent=action==='test'?'Checking the sandbox and running the offline suite…':'Checking Docker…'
+   try{
+    const result=await api('sandbox',{action,size})
+    const report=result.running.map(r=>r.size+' GB · '+(r.healthy?'healthy':'check required')+' · '+(r.revision||'unknown build'))
+    const summary=action==='test'?'LAW tests passed at '+result.selected+' GB. ':action==='stop'?'Stopped '+result.selected+' GB. ':''
+    status.textContent=summary+(report.join(' / ')||'No active LAW sandboxes.')+' · Docker total '+(result.total/1e9).toFixed(1)+' GB'
+    if(result.selected)$('sizeGB').value=String(result.selected)
+   }catch(e){status.textContent=e.message}
+   finally{for(const el of controls)el.disabled=false;$('sizeGB').onchange()}
+  }
+ }
+ $('fetchDrafts').onclick=async()=>{
+  const list=$('drafts')
+  try{
+   const drafts=await api('inbox')
+   list.replaceChildren()
+   if(!drafts.length)list.textContent='No pending requests.'
+   for(const {id,prompt} of drafts){
+    const box=node('article'),load=node('button','Copy to draft'),dismiss=node('button','Dismiss')
+    load.type=dismiss.type='button'
+    load.onclick=()=>{
+     if($('prompt').value&&!confirm('Replace the current draft?'))return
+     silence();$('prompt').value=prompt;$('pkg').value=$('due').value='';chooseMode('Ask');$('prompt').focus()
+    }
+    dismiss.onclick=async()=>{
+     try{await api('inbox',{id,dismiss:true});box.remove()}catch(e){notify(e.message)}
+    }
+    box.append(node('p',prompt),load,dismiss);list.append(box)
+   }
+  }catch(e){list.textContent=e.message}
+ }
+}
 const saved=new Set(read('lawSaved',[])),narrow=matchMedia('(max-width:990px)')
 function drawer(show){
  show=show&&narrow.matches

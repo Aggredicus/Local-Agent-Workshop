@@ -32,6 +32,9 @@
 <form id="form" class="panel">
 <p class="previewOnly previewNote">Isolated preview with private tasks and Git history</p>
 <div id="resumeTasks" hidden></div>
+<details id="inbox" hidden><summary>Discord requests · review locally</summary>
+<p>Requests are untrusted drafts. Only you can queue one. Keep secrets out of messages.</p>
+<button id="fetchDrafts" type="button">Check inbox</button><div id="drafts" role="status"></div></details>
 <div class="agentBar">
 <div id="agents" role="group" aria-label="Agent session"></div>
 <div class="line"><button type="button" id="parallel" aria-pressed="false">Parallel Asks</button><small id="scheduler"></small></div>
@@ -113,6 +116,14 @@
 </div>
 <section id="repository" class="page" hidden>
 <div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
+<section class="panel" id="sandbox" hidden>
+<div class="line"><h2>Freefall · LAW test sandbox</h2><button id="inspectBox">Check status</button></div>
+<p>Test the cached LAW build without network access. Auto reuses a healthy sandbox or starts at 2 GB. Model memory stays on the PC.</p>
+<div class="line">
+<label>Memory limit<select id="sizeGB"><option value="auto">Auto</option><option value="2">2 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label>
+<button id="startBox">Start</button><button class="primary" id="testBox">Run LAW tests</button><button id="stopBox" disabled>Stop</button></div>
+<p id="boxStatus" role="status">Check status to see active containers.</p>
+</section>
 <section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
 <div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div>
 <h3>Quality System · experience scores</h3><div id="uxScores"></div></div><div id="board"></div></section>
