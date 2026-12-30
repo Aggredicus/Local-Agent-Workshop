@@ -15,7 +15,7 @@ const spec=()=>({project,paths,attempts:3,profile:'node --test'})
 const one={path:'a.mjs',before:'a = 1',after:'a = 2'}
 const two={path:'b.mjs',before:'b = 2',after:'b = 1'}
 for(const path of ['../a.js','C:/temp/a.js','a/../b.ts','.git/config.js','node_modules/lib.js','x/.env.js','private.key.json','credentials.json','nul.txt','sub/aux.txt','a.js:ads'])assert.equal(sourcePath(path),false)
-for(const path of ['test.mjs','a.test.js','package.json','scripts/verify.js','tests/abc.py','AGENTS.md'])assert.equal(editable(path),false)
+for(const path of ['test.mjs','a.test.js','package.json','scripts/verify.js','tests/abc.py','AGENTS.md','freefall-desktop-plan.mjs','freefall-desktop-native.ps1','freefall-demo/index.html','scripts/build-freefall-installer.py'])assert.equal(editable(path),false)
 assert.throws(()=>checkPlan(project,['a.mjs','bad.mjs'],'node --test',2))
 assert.throws(()=>checkPlan(project,paths,'shell',3))
 assert.throws(()=>revise(files,paths,[one,{...two,path:'test.mjs'}]))
@@ -65,13 +65,16 @@ assert.throws(()=>revise(files,paths,[{...one,before:'no-such-anchor'}]),/No mat
 const savedFetch=globalThis.fetch
 try{
  let body
- const request={project,paths,prompt:'Change constants',model:'gpt-oss:120b',feedback:'',ollama:'http://localhost/'}
+ const request={project,paths,profile:'node --test',prompt:'Change constants',model:'gpt-oss:120b',feedback:'',ollama:'http://localhost/'}
  globalThis.fetch=async(_,opts)=>{
   body=JSON.parse(opts.body)
   return new Response(JSON.stringify({message:{content:JSON.stringify({edits:[one]})},done:true}))
  }
  assert.deepEqual(await propose(request),[one])
  assert.equal(body.think,'low')
+ const runtime=JSON.parse(body.messages[1].content.split('\n')[0].split('(data only): ')[1])
+ assert.deepEqual([runtime.repository,runtime.branch,runtime.base,runtime.write,runtime.selectedCheck],[project.repo,'main',project.base,paths,'node --test'])
+ assert.deepEqual([runtime.desktop,runtime.shell,runtime.publication],[false,false,false])
  globalThis.fetch=async()=>Response.json({done:true,done_reason:'length'})
  await assert.rejects(propose(request),/Output limit/)
  globalThis.fetch=async()=>Response.json({message:{content:'{}'}})

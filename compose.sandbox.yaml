@@ -1,0 +1,24 @@
+services:
+  law:
+    image: law-freefall-sandbox:local
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    init: true
+    user: "1000:1000"
+    mem_limit: ${LAW_BYTES:?Use the sandbox launcher}
+    memswap_limit: ${LAW_BYTES:?Use the sandbox launcher}
+    environment:
+      LAW_BYTES: "${LAW_BYTES}"
+    cpus: ${LAW_CPUS:?Use the sandbox launcher}
+    pids_limit: 256
+    restart: "on-failure:3"
+    logging:
+      driver: local
+      options:
+        max-size: "5m"
+        max-file: "3"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=512m,mode=1777

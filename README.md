@@ -2,6 +2,8 @@
 
 Local Agent Workshop runs a private task queue on a Windows PC. Ask questions, review code, plan changes and prepare patches using models installed in Ollama. Project mode tests multi-file edits in a network-disabled container. Keep the patch or save passing changes on a separate local Git branch.
 
+**[Try the Freefall Desktop demo](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/) · [Windows installer ZIP](freefall-demo/freefall-desktop.zip) · [Setup and preview limitations](FREEFALL-DESKTOP.md)**
+
 **[Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) · [Setup and recovery](START-HERE.txt) · [Development checklist](Development-checklist.md)**
 
 The current candidate is for testing. [Review the implementation plan and open checks](ENGINEERING-PLAN.md). The source branch and packaged preview can differ. Check the version in Help. Install Node.js, Google Chrome and Ollama separately. Repository work also requires Git. Multi-file test runs require Docker Desktop in Linux mode. Keep history private on a trusted Windows account.
@@ -30,7 +32,7 @@ Select **Check setup** in Repository. LAW checks for local models, Git, a local 
 
 **Start here:** [Universal agent capability architecture and offline RSI roadmap](docs/recursive-improvement/ROADMAP.md). It records the initial six-task capability assessment, target desktop/software engineering capabilities, security gates and the next offline work sequence.
 
-**Freefall** is LAW's independently designed desktop-interaction capability. Read its [original requirements, architecture and provenance rules](docs/recursive-improvement/FREEFALL.md) before implementing any desktop adapters. Freefall is planned, not yet an implemented desktop-control service.
+**Freefall** now has an isolated [workspace, sandbox and feedback loop](FREEFALL-SETUP.md). The [desktop interaction design](docs/recursive-improvement/FREEFALL.md) has a fixture-only F01 implementation. An experimental, independently launched [native command bar](FREEFALL-DESKTOP.md) uses selected-window UI Automation and local Ollama planning; real interactive Windows acceptance is pending. The browser demo simulates a document. For GitHub Pages, serve the main branch root (or an equivalent Pages workflow preserving the freefall-demo/ path); the demo and source-built installer are static assets.
 
 The overnight **offline** work takes place in LAW's **Repository → Open local Git → backlog**, using normal Start and predecessor-linked tasks. Passing Git-mode tasks wait for review. Recheck and commit the approved patch to law-local. Reports and evidence stay on this PC. Refresh the reviewed branch while connected, cache models and the pinned Docker image, start Ollama and Docker, and keep the worker awake. Load [LAW-HANDOFF.md](LAW-HANDOFF.md) for the current scoped checkpoint, then follow the roadmap's runbook. Verify actual paths, revision and checks before queuing each task. No network, downloads, installation, publication or host desktop actions are authorized by this roadmap.
 

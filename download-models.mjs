@@ -13,7 +13,7 @@ function save(force=true){
  renameSync(file+'.tmp',file)
 }
 async function has(m){
- const tags=await (await fetch(api+'tags',{signal:AbortSignal.timeout(10000)})).json()
+ const tags=await (await fetch(api+'tags',{redirect:'error',signal:AbortSignal.timeout(10000)})).json()
  return tags.models.some(t=>t.name===m&&t.size>100000000&&!t.remote_model)
 }
 for(const item of items){
@@ -23,7 +23,7 @@ for(const item of items){
  const stat=statfsSync(process.env.OLLAMA_MODELS||dir)
  if(stat.bavail*stat.bsize<(item.gb*1.1+40)*1e9)throw Error('Insufficient free space')
  item.status='Connecting';save()
- const r=await fetch(api+'pull',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:item.name,stream:true}),signal:AbortSignal.timeout(12*3600000)})
+ const r=await fetch(api+'pull',{redirect:'error',method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model:item.name,stream:true}),signal:AbortSignal.timeout(12*3600000)})
  if(!r.ok)throw Error('HTTP '+r.status)
  let buf=''
  for await(const part of r.body.pipeThrough(new TextDecoderStream())){
