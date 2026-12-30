@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
 import {existsSync,readFileSync} from 'node:fs'
 import {networkInterfaces} from 'node:os'
 
@@ -7,7 +8,10 @@ assert.ok(Object.values(networkInterfaces()).flat().every(a=>a.internal))
 assert.equal(existsSync('/var/run/docker.sock'),false)
 const memory=readFileSync('/sys/fs/cgroup/memory.max','utf8').trim()
 assert.ok(['2','4','8','16','32','64'].map(n=>n+'000000000').includes(process.env.LAW_BYTES))
-assert.equal(memory,process.env.LAW_BYTES)
+// Linux accounts for whole pages. Docker retains the exact requested bytes.
+const page=Number(execFileSync('getconf',['PAGESIZE'],{encoding:'utf8'}))
+assert.ok(Number.isSafeInteger(page)&&page>0&&page<=65536)
+assert.equal(Number(memory),Math.floor(Number(process.env.LAW_BYTES)/page)*page)
 const status=readFileSync('/proc/self/status','utf8')
 assert.match(status,/^CapEff:\s+0+$/m)
 assert.match(status,/^NoNewPrivs:\s+1$/m)
