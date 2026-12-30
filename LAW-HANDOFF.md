@@ -1,12 +1,12 @@
 # Desktop integration and review
 
-Objective - reconcile local review, compact chat, bounded workers, Docker readiness, evidence, the recovered desktop and RC3. Preserve local Git and existing data. Freefall remains a design in docs/recursive-improvement/FREEFALL.md.
+Objective - reconcile local review, compact chat, bounded workers, Docker readiness, evidence, the recovered desktop and RC3. Preserve local Git and existing data. Freefall now has a separate local test workspace. See README and the milestones below.
 
 Paths - app.js, index.html, workshop.css, server.mjs, project.mjs, continuity.mjs, package.json, test-*.mjs, README.md and the offline roadmap. RC3 supplies the newer release, consent, scope, diagnostics, phone and package code. Keep the reviewed local commit flow and worker receipt checks. A criterion verdict does not grant Git approval. The recovery scan regression is retained.
 
 Checks - local Windows Chrome UI and isolated preview passed, including the scan control, keyboard, reconnect, restart and accessibility checks. Agent, project, worker restart and delivery fixtures passed. Registry DNS prevented a clean local install. Existing dependencies matched the lockfile versions. Docker Desktop was unavailable, and local Git file transport was blocked by the sandbox. Require Windows and pinned Docker CI on the integrated head before promotion.
 
-Next - check the full CI results, review any failures, then exercise the desktop permission and input boundaries with regression tests. Accept only if a stale patch cannot commit, review retains its original task, and untrusted inputs cannot trigger external writes. No live model, phone, customer migration, installer or interrupted power test has been performed here. Preserve the preview designation.
+Keep the desktop preview designation. No installation, migration or promotion. Require exact CI results before release.
 
 
 Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.
@@ -22,3 +22,4 @@ Sandbox - node sandbox.mjs up stages committed LAW, builds locally and runs an i
 Profiles - 64 GB startup, HTTP, isolation and npm test passed in Docker. Added decimal 2, 4, 8, 16 and 32 GB via node sandbox.mjs up <GB>. Compose validation passed for six sizes and 3 GB was refused. Next verify the live matrix.
 Profile matrix - all six sizes passed npm test, cgroup and isolation at c46d282. Linux rounds down to whole pages. Freefall host via LAW_FREEFALL=1 and node preview.mjs start on 17463. Repository uses sandbox-manager.mjs to reuse a healthy test worker or start 2 GB. Desktop controls and an inbox are isolated from normal preview. Auto detected the live 64 GB sandbox. Next verify Chrome and DM filtering.
 Discord - discord.mjs is a separate foreground bot for one DM author. node test-discord.mjs passed owner, DM, stale, duplicate, summary and draft tests. No live Discord connection. Next verify Freefall UI against the local worker.
+Runtime - LAW Freefall.cmd and LAW Discord.cmd launch separately. Logs rotate. Smaller profiles have reduced CPU ceilings. MCP discovery via mcp-probe.mjs verified cached sequentialthinking on 2024-11-05 with no network or tool calls. Next recheck all six profiles and Chrome after tuning.
