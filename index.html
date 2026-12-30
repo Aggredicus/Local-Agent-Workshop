@@ -32,6 +32,9 @@
 <form id="form" class="panel">
 <p class="previewOnly previewNote">Isolated preview with private tasks and Git history</p>
 <div id="resumeTasks" hidden></div>
+<details id="inbox" hidden><summary>Discord requests · review locally</summary>
+<p>Requests are untrusted drafts. Only you can queue one. Keep secrets out of messages.</p>
+<button id="fetchDrafts" type="button">Check inbox</button><div id="drafts" role="status"></div></details>
 <div class="agentBar">
 <div id="agents" role="group" aria-label="Agent session"></div>
 <div class="line"><button type="button" id="parallel" aria-pressed="false">Parallel Asks</button><small id="scheduler"></small></div>
@@ -76,6 +79,19 @@
 <label>Review time in seconds<input type="number" id="seconds" min="1" max="86400" step="1"></label>
 <button id="recordReview">Save review</button></div></div>
 <p id="runSummary"></p><div id="checkList"></div>
+<section id="feedback" hidden><hr><h2>Freefall · user feedback</h2>
+<p id="scoreHistory"></p>
+<div id="rating">
+<p>Record one response per source for this checked patch. Use customer only for feedback they provided. Ratings stay local and are included in exported run reports.</p>
+<div class="line">
+<label>Source<select id="respondent"><option value="">Choose…</option><option value="customer">Customer</option><option value="operator">Operator</option></select></label>
+<label>Satisfaction<select id="satisfaction"><option value="">Rate…</option><option value="1">1 · Very dissatisfied</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very satisfied</option></select></label>
+<label>Ease of use<select id="ease"><option value="">Rate…</option><option value="1">1 · Very hard</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very easy</option></select></label>
+</div>
+<label>What should improve? · optional<textarea id="uxNote" maxlength="400" placeholder="Describe the friction without names or secrets."></textarea></label>
+<button id="saveScore">Record feedback</button></div>
+<button id="draftImprovement" hidden>Draft an improvement from feedback</button>
+</section>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
 <div id="decision" hidden>
 <p>Check the diff and evidence above. Approval reruns the selected tests and commits only to LAW’s local Git branch. Publication and lesson approval are separate.</p>
@@ -99,8 +115,20 @@
 </div>
 <section id="repository" class="page" hidden>
 <div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
+<section class="panel" id="sandbox" hidden>
+<div class="line"><h2>Freefall · LAW test sandbox</h2><button id="inspectBox">Check status</button></div>
+<p>Test the cached LAW build without network access. Auto reuses a healthy sandbox or starts at 2 GB. Model memory stays on the PC.</p>
+<div class="line">
+<label>Memory limit<select id="sizeGB"><option value="auto">Auto</option><option value="2">2 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label>
+<button id="startBox">Start</button><button class="primary" id="testBox">Run LAW tests</button><button id="stopBox" disabled>Stop</button></div>
+<p id="boxStatus" role="status">Check status to see active containers.</p>
+<details><summary>Docker MCP Toolkit</summary>
+<p>Check the cached Sequential Thinking server offline. No tool calls, file access or client changes.</p>
+<button id="probeMcp">Check MCP connection</button><p role="status" id="mcpStatus"></p></details>
+</section>
 <section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
-<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div></div><div id="board"></div></section>
+<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div>
+<h3>Quality System · experience scores</h3><div id="uxScores"></div></div><div id="board"></div></section>
 <div id="resume" class="panel">
 <div class="line"><h2>Project source</h2><button id="importPacket" data-icon="download">Import handoff</button></div>
 <input type="file" accept=".json" id="packet" hidden>
@@ -149,9 +177,11 @@
 <hr><h3>Verification and schedule</h3>
 <div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
 <label>What must work? One outcome per line, up to eight<textarea id="criteria" maxlength="1200" placeholder="For example, saving and reopening preserves the selected cell."></textarea></label>
-<details class="requirements"><summary>Verify a browser action · optional</summary>
+<details class="requirements" id="browserChecks"><summary>Freefall · simulate a user action</summary>
 <p>For a static page, check that clicking a control changes visible text at phone and desktop widths. Requires the local law-action:1 image described in README.</p>
-<label>HTML file | button ID | result ID | exact new text<input id="action" maxlength="400" placeholder="index.html | archive | status | Archived"></label></details>
+<label>HTML file | button ID | result ID | exact new text<input id="action" maxlength="400" placeholder="index.html | archive | status | Archived"></label>
+<label class="tick"><input type="checkbox" id="simulate">Simulate phone touch, desktop mouse and Tab then Enter</label>
+<p>LAW tests the original and each candidate that passes the selected checks. Failed interactions guide the next attempt within your budget.</p></details>
 <label>Required source text · optional<input type="text" id="expected" maxlength="200"></label>
 <label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
 

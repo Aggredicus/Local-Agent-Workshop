@@ -30,7 +30,7 @@ Select **Check setup** in Repository. LAW checks for local models, Git, a local 
 
 **Start here:** [Universal agent capability architecture and offline RSI roadmap](docs/recursive-improvement/ROADMAP.md). It records the initial six-task capability assessment, target desktop/software engineering capabilities, security gates and the next offline work sequence.
 
-**Freefall** is LAW's independently designed desktop-interaction capability. Read its [original requirements, architecture and provenance rules](docs/recursive-improvement/FREEFALL.md) before implementing any desktop adapters. Freefall is planned, not yet an implemented desktop-control service.
+**Freefall** now has an isolated [workspace, sandbox and feedback loop](FREEFALL-SETUP.md). The [desktop interaction design](docs/recursive-improvement/FREEFALL.md) has a fixture-only F01 implementation. Native desktop input remains unimplemented.
 
 The overnight **offline** work takes place in LAW's **Repository → Open local Git → backlog**, using normal Start and predecessor-linked tasks. Passing Git-mode tasks wait for review. Recheck and commit the approved patch to law-local. Reports and evidence stay on this PC. Refresh the reviewed branch while connected, cache models and the pinned Docker image, start Ollama and Docker, and keep the worker awake. Load [LAW-HANDOFF.md](LAW-HANDOFF.md) for the current scoped checkpoint, then follow the roadmap's runbook. Verify actual paths, revision and checks before queuing each task. No network, downloads, installation, publication or host desktop actions are authorized by this roadmap.
 

@@ -50,9 +50,30 @@ jobs:
           docker build -f Browser.Dockerfile -t law-action:1 .
           node test-behavior.mjs --docker
           node test-journey.mjs --docker
+  freefall-sandbox:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.23.1'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Cache the pinned sandbox base
+        run: docker pull "$(node --input-type=module -e "import {image} from './project.mjs'; console.log(image)")"
+      - name: Verify the isolated Freefall sandbox
+        run: node sandbox.mjs up 2
+      - name: Stop the test sandbox
+        if: always()
+        run: node sandbox.mjs stop 2
+        continue-on-error: true
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [windows, container]
+    needs: [windows, container, freefall-sandbox]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:

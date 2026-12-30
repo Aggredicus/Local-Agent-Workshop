@@ -31,6 +31,7 @@ export function reviewKey(record){
 }
 
 export function evidenceStore(db){
+ db.exec("CREATE TABLE IF NOT EXISTS ux_scores(id INTEGER,stamp TEXT,source TEXT,at INTEGER,satisfaction INTEGER,ease INTEGER,note TEXT,PRIMARY KEY(id,source))")
  const sql=s=>db.prepare(s)
  db.exec('CREATE TABLE IF NOT EXISTS decisions(id INTEGER PRIMARY KEY, stamp TEXT,at INTEGER,answers TEXT,edited INTEGER,accepted INTEGER,seconds INTEGER);CREATE TABLE IF NOT EXISTS guidance(id INTEGER PRIMARY KEY,version INTEGER,stamp TEXT,content TEXT,expires INTEGER)')
  const read=id=>{
@@ -41,7 +42,17 @@ export function evidenceStore(db){
   const key=record&&reviewKey(record)
   if(!key)return {}
   const saved=sql('SELECT * FROM decisions WHERE id=? AND stamp=?').get(id,key)
-  return {reviewKey:key,decision:saved?{answers:JSON.parse(saved.answers),edited:!!saved.edited,accepted:!!saved.accepted,at:saved.at,seconds:saved.seconds}:null}
+  const scores=sql('SELECT source,at,satisfaction,ease,note FROM ux_scores WHERE id=? AND stamp=? ORDER BY at').all(id,key)
+  return {reviewKey:key,scores,decision:saved?{answers:JSON.parse(saved.answers),edited:!!saved.edited,accepted:!!saved.accepted,at:saved.at,seconds:saved.seconds}:null}
+ }
+ function score({id,key,source,satisfaction,ease,note=''}){
+  const valid=n=>Number.isInteger(n)&&n>=1&&n<=5
+  if(!Number.isSafeInteger(id)||!['customer','operator'].includes(source)||!valid(satisfaction)||!valid(ease)||
+   typeof note!=='string'||note.length>400||hasSecret(note))throw Error('Select the feedback source, rate both questions and omit credentials.')
+  const row=read(id)
+  if(!row||row.summary.repo==='sample.invalid/repair'||!key||key!==reviewKey(row))throw Error('Reopen the checked project to record feedback.')
+  const result=sql('INSERT OR IGNORE INTO ux_scores VALUES(?,?,?,?,?,?,?)').run(id,key,source,Date.now(),satisfaction,ease,note.trim())
+  if(!result.changes)throw Error('Feedback already recorded for this source and project.')
  }
  function review({id,key,answers,edited,seconds}){
   const record=read(id)
@@ -93,10 +104,13 @@ export function evidenceStore(db){
   return rows.map(({id})=>{
    const row=read(id),review=decision(id,row)
    const outcome=row.status!=='Done'?row.status:!review.reviewKey?'Unverified':!review.decision?'Needs review':review.decision.accepted?'Accepted':review.decision.edited?'Needs edits':'Unmet'
-   return {id,outcome,seconds:review.decision?.seconds||0,ms:row.evidence.reduce((n,e)=>n+(Number.isFinite(e.ms)?e.ms:0),0)}
+   const simulation=row.evidence.findLast(e=>e.stage==='Browser action')?.simulation
+   return {id,outcome,scores:review.scores?.map(({source,satisfaction,ease})=>({source,satisfaction,ease})),
+    simulated:simulation?.filter(s=>s.passed).length,scenarios:simulation?.length,
+    seconds:review.decision?.seconds||0,ms:row.evidence.reduce((n,e)=>n+(Number.isFinite(e.ms)?e.ms:0),0)}
   })
  }
- return {decision,review,lesson,lessons,history,recent}
+ return {decision,review,score,lesson,lessons,history,recent}
 }
 
 export function sample(){
