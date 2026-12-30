@@ -14,3 +14,4 @@ Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover propos
 Verdicts - evidence.mjs and test-evidence.mjs preserve the original task and evidence across rechecks and commits. Checked the changed fields against server.mjs. Verify failed retry, committed review and stale-base rejection in CI before promotion.
 
 Freefall prerequisite - project.mjs sends the exact project base, scope, selected check, platform and limits with edit requests. node test-project.mjs passed. No desktop tools exposed. Next verify fixture-only authorization and revocation in isolation.
+F01 - freefall.mjs is a test-only registry and in-memory form. node test-freefall.mjs passed invalid scope, denied requests, fresh single-use tickets, budgets, deadlines, revocation and receipt serialization. No desktop endpoint. Next add explicit UX feedback with zero implicit permissions.
