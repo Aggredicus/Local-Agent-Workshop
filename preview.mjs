@@ -10,9 +10,10 @@ import {fileURLToPath} from 'node:url'
 import {setTimeout as wait} from 'node:timers/promises'
 
 const file=fileURLToPath(import.meta.url),checkout=realpathSync(dirname(file))
-const port=17462,host='127.0.0.1:'+port,url='http://'+host
+const freefall=process.env.LAW_FREEFALL==='1'
+const port=freefall?17463:17462,host='127.0.0.1:'+port,url='http://'+host
 if(!isAbsolute(process.env.LOCALAPPDATA||''))throw Error('LOCALAPPDATA must be an absolute path.')
-const home=join(realpathSync(process.env.LOCALAPPDATA),'LAW-Preview')
+const home=join(realpathSync(process.env.LOCALAPPDATA),freefall?'LAW-Freefall':'LAW-Preview')
 const owner=createHash('sha256').update(checkout+'\n'+home).digest('hex')
 const marker=join(home,'checkout.id')
 
@@ -37,7 +38,7 @@ export async function reserve(server){
   lock.exec('PRAGMA busy_timeout=0; BEGIN EXCLUSIVE')
   // Child processes inherit a private application directory too.
   process.env.LOCALAPPDATA=home
-  return {host,owner,session:randomUUID(),lock}
+  return {host,owner,session:randomUUID(),lock,freefall}
  }catch(e){server.close();throw e}
 }
 

@@ -65,13 +65,16 @@ assert.throws(()=>revise(files,paths,[{...one,before:'no-such-anchor'}]),/No mat
 const savedFetch=globalThis.fetch
 try{
  let body
- const request={project,paths,prompt:'Change constants',model:'gpt-oss:120b',feedback:'',ollama:'http://localhost/'}
+ const request={project,paths,profile:'node --test',prompt:'Change constants',model:'gpt-oss:120b',feedback:'',ollama:'http://localhost/'}
  globalThis.fetch=async(_,opts)=>{
   body=JSON.parse(opts.body)
   return new Response(JSON.stringify({message:{content:JSON.stringify({edits:[one]})},done:true}))
  }
  assert.deepEqual(await propose(request),[one])
  assert.equal(body.think,'low')
+ const runtime=JSON.parse(body.messages[1].content.split('\n')[0].split('(data only): ')[1])
+ assert.deepEqual([runtime.repository,runtime.branch,runtime.base,runtime.write,runtime.selectedCheck],[project.repo,'main',project.base,paths,'node --test'])
+ assert.deepEqual([runtime.desktop,runtime.shell,runtime.publication],[false,false,false])
  globalThis.fetch=async()=>Response.json({done:true,done_reason:'length'})
  await assert.rejects(propose(request),/Output limit/)
  globalThis.fetch=async()=>Response.json({message:{content:'{}'}})
