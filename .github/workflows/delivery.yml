@@ -21,6 +21,16 @@ jobs:
           node-version: '22.23.1'
           package-manager-cache: false
       - run: npm ci
+      - name: Check reviewed Freefall installer sources
+        run: python scripts/build-freefall-installer.py --check
+      - name: Parse Freefall Windows adapter and launcher
+        shell: powershell
+        run: |
+          foreach ($script in @("freefall-desktop.ps1","freefall-desktop-native.ps1","freefall-desktop-fixture.ps1")) {
+            $tokens = $null; $errors = $null
+            $null = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD $script), [ref]$tokens, [ref]$errors)
+            if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
+          }
       - run: npm run check
       - name: Verify read-only Freefall owned Windows fixture
         run: npm run test:freefall-observe

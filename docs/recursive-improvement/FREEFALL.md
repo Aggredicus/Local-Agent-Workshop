@@ -50,6 +50,10 @@ These requirements reduce intellectual-property risk; they do not establish lega
 
 First implement F01 as a small, offline-safe milestone after the roadmap's runtime-context and registry prerequisites are verified. No live host input or new permissions are authorized by this plan. Keep baseline LAW operational, commit each focused reviewed change, and run the standard Windows/Chrome and pinned Docker verification before integration.
 
+## Parallel desktop delivery pilot
+
+The original native command-bar candidate in FREEFALL-DESKTOP.md exercises an operator-selected window with an explicit approval for a single UIA operation. It adapts the scope/identity, bounded observation and evidence concepts from F01/F02 and reuses LAW local-model routing. Separate hosted browser demo is a synthetic simulation, not host access. This does not satisfy F02/F03 gates until actual Windows tests verify observations, actions and negative cases. No arbitrary input or self-granted scope. See the source-only installer ZIP and acceptance checklist.
+
 ### F02 pilot: explicit, owned Windows observation fixture
 
 `npm run test:freefall-observe` explicitly launches a short-lived, original WinForms fixture on a Windows user session (normal window creation may briefly take focus). It communicates the handle to its parent through a private stdout pipe. The observer validates the handle, process ID and random window-title nonce before reading its three known accessibility controls via UI Automation. It rejects the wrong PID, nonce and zero handle, rechecks the identity, and closes only its own child process. A timeout and independent fixture timer bound lifetime. The returned local evidence includes only fixed control identities, roles, enabled/focus/visibility flags, fixture identity guards and closure; no input values, arbitrary window titles, screenshot, window enumeration, explicit focus calls, or host input. Missing UIA data fails closed. The ordinary regression suite runs the evidence-contract tests on all platforms and does not launch a GUI. The explicit native check is an additional Windows CI gate.

@@ -2,7 +2,17 @@
 
 Local Agent Workshop runs a private task queue on a Windows PC. Ask questions, review code, plan changes and prepare patches using models installed in Ollama. Project mode tests multi-file edits in a network-disabled container. Keep the patch or save passing changes on a separate local Git branch.
 
-**[Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) · [Setup and recovery](START-HERE.txt) · [Development checklist](Development-checklist.md)**
+## Try the demos
+
+| Demo | Open or download |
+|---|---|
+| **Freefall Desktop** — interactive narrative command-bar simulation | [Launch Freefall](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/) · [Windows installer preview](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/freefall-desktop.zip) |
+| **3D Studio** — actual browser scene editor, samples and export | [Launch 3D Studio](https://aggredicus.github.io/Local-Agent-Workshop/studio-demo/) |
+| **Local Agent Workshop** — full Windows worker and Ollama integration | [Download verified LAW Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) |
+
+[All browser demos](https://aggredicus.github.io/Local-Agent-Workshop/) · [Freefall setup and limitations](FREEFALL-DESKTOP.md) · [Setup and recovery](START-HERE.txt) · [Development checklist](Development-checklist.md)
+
+Browser demos are static: Freefall simulates a sample document; Studio can edit and export sample scenes without Ollama. Native Freefall is an unsigned experimental download; actual workstation validation remains pending. The full local worker requires installation.
 
 The current candidate is for testing. [Review the implementation plan and open checks](ENGINEERING-PLAN.md). The source branch and packaged preview can differ. Check the version in Help. Install Node.js, Google Chrome and Ollama separately. Repository work also requires Git. Multi-file test runs require Docker Desktop in Linux mode. Keep history private on a trusted Windows account.
 
@@ -30,7 +40,7 @@ Select **Check setup** in Repository. LAW checks for local models, Git, a local 
 
 **Start here:** [Universal agent capability architecture and offline RSI roadmap](docs/recursive-improvement/ROADMAP.md). It records the initial six-task capability assessment, target desktop/software engineering capabilities, security gates and the next offline work sequence.
 
-**Freefall** now has an isolated [workspace, sandbox and feedback loop](FREEFALL-SETUP.md). The [desktop interaction design](docs/recursive-improvement/FREEFALL.md) has a fixture-only F01 implementation. Native desktop input remains unimplemented.
+**Freefall** now has an isolated [workspace, sandbox and feedback loop](FREEFALL-SETUP.md). The [desktop interaction design](docs/recursive-improvement/FREEFALL.md) has a fixture-only F01 implementation. An experimental, independently launched [native command bar](FREEFALL-DESKTOP.md) uses selected-window UI Automation and local Ollama planning; real interactive Windows acceptance is pending. The browser demo simulates a document. The Public demos workflow builds only the reviewed static demo and installer assets and deploys on main. Pages Settings → Source must be GitHub Actions.
 
 The overnight **offline** work takes place in LAW's **Repository → Open local Git → backlog**, using normal Start and predecessor-linked tasks. Passing Git-mode tasks wait for review. Recheck and commit the approved patch to law-local. Reports and evidence stay on this PC. Refresh the reviewed branch while connected, cache models and the pinned Docker image, start Ollama and Docker, and keep the worker awake. Load [LAW-HANDOFF.md](LAW-HANDOFF.md) for the current scoped checkpoint, then follow the roadmap's runbook. Verify actual paths, revision and checks before queuing each task. No network, downloads, installation, publication or host desktop actions are authorized by this roadmap.
 

@@ -3,12 +3,37 @@ const previewMode=document.documentElement.hasAttribute('data-preview')
 const freefall=document.documentElement.hasAttribute('data-freefall')
 const $=id=>document.getElementById(id)
 const node=(tag,text)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;return el}
-function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}}
-function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catch{notify('Browser storage is unavailable. Keep this tab open.')}}
+// Only keep values in memory when storage cannot persist an update.
+function browserStore(open){
+ const fallback=new Map()
+ let warned=false
+ return {
+  get(key){
+   if(fallback.has(key))return fallback.get(key)
+   try{return open().getItem(key)}catch{return null}
+  },
+  put(key,value){
+   try{
+    if(value===null)open().removeItem(key)
+    else open().setItem(key,value)
+    fallback.delete(key)
+   }catch{
+    fallback.set(key,value)
+    if(!warned)notify('Browser storage unavailable. Changes may be lost when you leave this tab.')
+    warned=true
+   }
+  }
+ }
+}
+const local=browserStore(()=>localStorage),tab=browserStore(()=>sessionStorage)
+function read(key){
+ try{return JSON.parse(local.get(key))}catch{return null}
+}
+function store(key,data){local.put(key,JSON.stringify(data))}
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='mcp-probe'?55000:path==='sandbox'?460000:path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
+ const r=await fetch('/'+path,{redirect:'error',credentials:'omit',headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='mcp-probe'?55000:path==='sandbox'?460000:path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -68,7 +93,8 @@ if(freefall){
   }catch(e){list.textContent=e.message}
  }
 }
-const saved=new Set(read('lawSaved',[])),narrow=matchMedia('(max-width:990px)')
+const pins=read('lawSaved')
+const saved=new Set(Array.isArray(pins)?pins.filter(Number.isSafeInteger):[]),narrow=matchMedia('(max-width:990px)')
 function drawer(show){
  show=show&&narrow.matches
  $('rail').classList.toggle('show',show);$('shade').hidden=!show
@@ -91,11 +117,8 @@ function chatText(el,value){
  if(el.textContent!==value)el.textContent=value
 }
 function chatDraft(key,value){
- try{
-  if(value===undefined)return sessionStorage.getItem(key)||''
-  if(value)sessionStorage.setItem(key,value)
-  else sessionStorage.removeItem(key)
- }catch{notify('Tab storage unavailable. Keep this draft open.');return ''}
+ if(value===undefined)return tab.get(key)||''
+ tab.put(key,value||null)
 }
 function enableChat(){
  const ready=!selected||chatJob?.status==='Done'
@@ -321,20 +344,20 @@ $('options').onclick=()=>{
  $('options').setAttribute('aria-expanded',!$('additional').hidden)
 }
 function loadDraft(){
- const stored=read(agentKey('lawDraft'),{})
- for(const key of ['prompt','due','pkg']){$(key).value=stored[key]||'';$(key).oninput=draft}
- chooseMode(Object.hasOwn(modes,stored.mode)?stored.mode:'Ask')
+ const stored=read(agentKey('lawDraft'))||{}
+ for(const key of ['prompt','due','pkg']){$(key).value=typeof stored[key]==='string'?stored[key]:'';$(key).oninput=draft}
+ chooseMode(typeof stored.mode==='string'&&Object.hasOwn(modes,stored.mode)?stored.mode:'Ask')
  $('additional').hidden=!(stored.pkg||stored.due)
  $('options').setAttribute('aria-expanded',!$('additional').hidden)
 }
 loadDraft()
 function savedModel(name){
- try{return localStorage.getItem(agentKey('lawModel',name))||'auto'}catch{return 'auto'}
+ return local.get(agentKey('lawModel',name))||'auto'
 }
 function selectModel(value,name=agent){
  if(agent===name)$('model').value=value
  if(name==='Main')$('repoModel').value=value
- try{localStorage.setItem(agentKey('lawModel',name),value)}catch{}
+ local.put(agentKey('lawModel',name),value)
  enable()
 }
 $('repoModel').onchange=e=>selectModel(e.target.value,'Main')
@@ -504,9 +527,9 @@ function renderText(text,diff=false){
  })
 }
 function renderResume(){
- const last=read('lawLastTask',null)
+ const last=read('lawLastTask')
  const pending=cache.board.filter(r=>r.review==='Pending')
- const items=[...new Set([last,...pending.map(r=>r.id)])]
+ const items=[...new Set([last,...pending.map(r=>r.id)].filter(Number.isSafeInteger))]
  const links=[]
  for(const id of items){
   const job=cache.jobs.find(j=>j.id===id)
@@ -539,7 +562,7 @@ function renderJob(j,waiting,current,progress){
  if(!same){
   store('lawLastTask',j.id)
   renderThread(j)
-  $('question').value=sessionStorage.getItem('reply-'+j.id)||''
+  $('question').value=chatDraft('reply-'+j.id)
   $('replyModel').dataset.key=''
  }
  if(!same||activeJob.jobCount!==j.jobCount){
@@ -643,7 +666,7 @@ function renderJob(j,waiting,current,progress){
  }
 
 }
-$('question').oninput=()=>sessionStorage.setItem('reply-'+selected,$('question').value)
+$('question').oninput=()=>chatDraft('reply-'+selected,$('question').value)
 $('reply').onsubmit=async e=>{
  e.preventDefault()
  const parent=selected,prompt=$('question').value.trim()
@@ -651,7 +674,7 @@ $('reply').onsubmit=async e=>{
  $('sendReply').disabled=true
  try{
   const {id}=await api('queue',{agent:activeJob.agent,kind:'Ask',parent,prompt,model:$('replyModel').value,due:Date.now()})
-  sessionStorage.removeItem('reply-'+parent)
+  if(chatDraft('reply-'+parent).trim()===prompt)chatDraft('reply-'+parent,'')
   if(selected===parent)go('task-'+id)
  }catch(e){notify(e.message)}finally{$('sendReply').disabled=false}
 }
