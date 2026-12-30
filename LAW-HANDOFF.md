@@ -12,3 +12,5 @@ Next - check the full CI results, review any failures, then exercise the desktop
 Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.
 
 Verdicts - evidence.mjs and test-evidence.mjs preserve the original task and evidence across rechecks and commits. Checked the changed fields against server.mjs. Verify failed retry, committed review and stale-base rejection in CI before promotion.
+
+Freefall prerequisite - project.mjs sends the exact project base, scope, selected check, platform and limits with edit requests. node test-project.mjs passed. No desktop tools exposed. Next verify fixture-only authorization and revocation in isolation.
