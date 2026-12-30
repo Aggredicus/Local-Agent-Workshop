@@ -31,7 +31,7 @@ export async function observeOwnedFixture(){
  const exe=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
  const script=fileURLToPath(new URL('freefall-observe.ps1',import.meta.url))
  const {stdout}=await promisify(execFile)(exe,['-NoProfile','-NonInteractive','-MTA','-File',script],{
-  env:childEnv(),windowsHide:true,timeout:35000,maxBuffer:32000,encoding:'utf8'
+  env:childEnv(),windowsHide:true,timeout:75000,maxBuffer:32000,encoding:'utf8'
  })
  return validateObservation(JSON.parse(stdout.trim()))
 }

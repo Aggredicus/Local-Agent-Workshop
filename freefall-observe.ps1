@@ -115,7 +115,7 @@ Write-Phase 'child-launched'
 $result = $null
 try {
     $readHandle = $child.StandardOutput.ReadLineAsync()
-    if (-not $readHandle.Wait(10000)) { throw 'Owned fixture window unavailable. An interactive Windows session is required.' }
+    if (-not $readHandle.Wait(45000)) { throw 'Owned fixture did not report its window within 45 seconds; inspect phase diagnostics and interactive session availability.' }
     [long]$handleValue = 0
     if (-not [long]::TryParse($readHandle.Result, [ref]$handleValue) -or $handleValue -le 0 -or $child.HasExited) { throw 'Owned fixture did not report a valid window handle.' }
     Write-Phase 'handle-received'
