@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse, hashlib, io, zipfile
 root = Path(__file__).resolve().parent.parent
 files = ["FREEFALL-DESKTOP.md", "Freefall Desktop.cmd", "Freefall Test Window.cmd",
-         "Install Freefall.cmd", "freefall-desktop.ps1", "freefall-desktop-native.ps1",
+         "Install Freefall.cmd", "Prepare Freefall.cmd", "freefall-prepare.mjs", "freefall-desktop.ps1", "freefall-desktop-native.ps1",
          "freefall-desktop-fixture.ps1", "freefall-desktop-plan.mjs", "router.mjs"]
 def build():
     buf = io.BytesIO()
