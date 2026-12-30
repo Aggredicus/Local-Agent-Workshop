@@ -1,7 +1,7 @@
 # Local-only, one-request UI Automation adapter. It never sends global keyboard or mouse input.
 # Invoked by the native operator bar in a separate MTA process via private stdin/stdout.
 [CmdletBinding()]
-param([Parameter(Mandatory=$true)][ValidateSet('capture','observe','apply')][string]$Mode)
+param([Parameter(Mandatory=$true)][ValidateSet('windows','observe','apply')][string]$Mode)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -12,13 +12,31 @@ Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 public static class FreefallWin {
- [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ private delegate bool Visitor(IntPtr h,IntPtr arg);
+ [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor visit,IntPtr arg);
+ [DllImport("user32.dll",CharSet=CharSet.Unicode)] private static extern int GetWindowText(IntPtr handle,System.Text.StringBuilder title,int length);
+ [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr handle);
+ [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(IntPtr hwnd,int key,out int value,int size);
+ public static IntPtr[] Windows(){
+  var results=new System.Collections.Generic.List<IntPtr>();
+  EnumWindows(delegate(IntPtr h,IntPtr ignored){
+   int cloaked;
+   if(IsWindowVisible(h) && !IsIconic(h) && DwmGetWindowAttribute(h,14,out cloaked,4)==0 && cloaked==0)results.Add(h);
+   return true;
+  },IntPtr.Zero);
+  return results.ToArray();
+ }
+ public static string Title(IntPtr h){
+  var name=new System.Text.StringBuilder(202);
+  GetWindowText(h,name,name.Capacity);
+  return name.ToString();
+ }
  [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
 }
 '@
-function Reject { throw 'Target or action no longer available; select the window again.' }
+function Reject { throw 'Target or action no longer available; describe the app again.' }
 function Sensitive([string]$name) { return $name -match '(?i)password|passcode|credential|security code|authentication|sign.in|log.in|payment|credit card|delete|erase|uninstall|publish|send money|purchase|checkout|transfer funds' }
 function WindowIdentity([IntPtr]$handle,[int]$owner) {
  if($handle -eq [IntPtr]::Zero -or -not [FreefallWin]::IsWindow($handle) -or -not [FreefallWin]::IsWindowVisible($handle)){ Reject }
@@ -27,7 +45,7 @@ function WindowIdentity([IntPtr]$handle,[int]$owner) {
  if($targetPid -eq 0 -or $targetPid -eq $PID -or $targetPid -eq $owner){ Reject }
  $proc=Get-Process -Id $targetPid
  if($proc.SessionId -ne (Get-Process -Id $PID).SessionId -or $proc.SessionId -eq 0 -or
-    $proc.ProcessName -match '^(?i:lsass|winlogon|logonui|consent|credentialuibroker|taskmgr|explorer|searchhost|shellexperiencehost|powershell|pwsh|cmd|windowsterminal|regedit|mmc|systemsettings|securityhealthsystray)$'){ Reject }
+    $proc.ProcessName -match '^(?i:lsass|winlogon|logonui|consent|credentialuibroker|taskmgr|explorer|searchhost|shellexperiencehost|powershell|pwsh|cmd|windowsterminal|regedit|mmc|systemsettings|securityhealthsystray|keepass|keepassxc|1password|bitwarden|lastpass|dashlane|sechealthui|codex)$'){ Reject }
  return [ordered]@{handle=$handle.ToInt64().ToString();pid=[int]$targetPid;start=$proc.StartTime.ToUniversalTime().Ticks.ToString();app=$proc.ProcessName}
 }
 function RootFor($identity,[int]$owner) {
@@ -94,11 +112,24 @@ try {
  [int]$owner=0
  if(-not [int]::TryParse([string]$q.owner,[ref]$owner) -or $owner -le 0){Reject}
  $q.owner=$owner
- if($Mode -eq 'capture'){$identity=WindowIdentity ([FreefallWin]::GetForegroundWindow()) $q.owner}
- else{$identity=$q.identity}
+ if($Mode -eq 'windows'){
+  # One on-demand pass over top-level titles. Do not walk unrelated control trees.
+  $windows=@(foreach($h in [FreefallWin]::Windows()){
+   try{
+    $name=[FreefallWin]::Title($h)
+    if([string]::IsNullOrWhiteSpace($name) -or $name.Length -gt 200 -or $name -match '[\x00-\x1f\x7f]' -or (Sensitive $name)){continue}
+    $id=WindowIdentity $h $owner
+    [ordered]@{identity=$id;title=$name}
+   }catch{continue}
+  })
+  [ordered]@{windows=$windows} | ConvertTo-Json -Depth 6 -Compress
+  exit 0
+ }
+ $identity=$q.identity
  $root=RootFor $identity $q.owner
  $title=$root.Current.Name
  if([string]::IsNullOrWhiteSpace($title) -or $title.Length -gt 200 -or $title -match '[\x00-\x1f\x7f]'){Reject}
+ if($q.title -cne $title){Reject}
  if($Mode -ne 'apply'){
   $snapshot=Inventory $root $identity.pid
   $null=RootFor $identity $q.owner

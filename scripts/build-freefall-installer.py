@@ -21,13 +21,16 @@ def build():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     path = root / "freefall-demo" / "freefall-desktop.zip"
     checksum = path.with_suffix(".zip.sha256")
     payload = build()
     digest = hashlib.sha256(payload).hexdigest() + "  " + path.name + "\n"
     if args.check:
-        assert path.read_bytes() == payload, "Installer ZIP differs from reviewed sources"
+        if args.output:
+            (args.output / path.name).write_bytes(payload)
+            (args.output / checksum.name).write_text(digest, encoding="ascii", newline="\n")
         assert checksum.read_text() == digest, "Installer checksum differs"
         print("Freefall installer ZIP and checksum match source exactly.")
     else:

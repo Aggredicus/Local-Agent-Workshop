@@ -1,5 +1,6 @@
 // Build a Pages artifact from a narrow list of reviewed files. Never publish LAW's API or user data.
 import {readFileSync,writeFileSync,mkdirSync,copyFileSync,existsSync} from 'node:fs'
+import {execFileSync} from 'node:child_process'
 import {join} from 'node:path'
 const dir='_site'
 if(existsSync(dir))throw Error('Remove or rename the previous _site build before rebuilding.')
@@ -8,7 +9,8 @@ for(const name of ['modes.css','tokens.css','bloom.svg','orbit.svg','modes.js'])
 const shell=readFileSync('modes.html','utf8').replace('<html lang="en">','<html lang="en" data-demo>')
 if(!shell.includes('data-demo'))throw Error('Missing static demo boundary.')
 writeFileSync(join(dir,'index.html'),shell)
-for(const name of ['index.html','freefall-desktop.zip','freefall-desktop.zip.sha256'])copyFileSync(join('freefall-demo',name),join(dir,'freefall-demo',name))
+copyFileSync('freefall-demo/index.html',join(dir,'freefall-demo/index.html'))
+execFileSync(process.platform==='win32'?'python':'python3',['scripts/build-freefall-installer.py','--check','--output',join(dir,'freefall-demo')])
 for(const name of ['workshop.css','tokens.css','mark.svg','icons.js','studio.js'])copyFileSync(name,join(dir,'studio-demo',name))
 let page=readFileSync('studio.html','utf8')
 page=page.replace('<html lang="en">','<html lang="en" data-browser-demo>')

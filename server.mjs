@@ -606,10 +606,21 @@ function launchDesktop(){
  check.once('exit',code=>{
   if(code!==0){desktop='failed';return}
   const shell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
-  const bar=spawn(shell,['-NoProfile','-STA','-File',join(cwd,'freefall-desktop.ps1')],options)
-  bar.once('error',()=>{desktop='failed'})
-  bar.once('spawn',()=>{desktop='open'})
-  bar.once('exit',status=>{desktop=status===0?'closed':'failed'})
+  // Hide the console only. Hiding the process can suppress its first WinForms window.
+  const bar=spawn(shell,['-NoProfile','-WindowStyle','Hidden','-STA','-File',join(cwd,'freefall-desktop.ps1'),'-NotifyReady'],
+   {...options,windowsHide:false,stdio:['pipe','pipe','pipe']})
+  bar.stdin.end()
+  bar.stderr.resume()
+  let ready=false,notice=''
+  const timeout=setTimeout(()=>{if(!ready)bar.kill()},20000)
+  bar.stdout.setEncoding('utf8').on('data',chunk=>{
+   notice=(notice+chunk).slice(-128)
+   if(notice.trim()==='WORKSHOP_READY'){
+    clearTimeout(timeout);ready=true;desktop='open'
+   }
+  })
+  bar.once('error',()=>{clearTimeout(timeout);desktop='failed'})
+  bar.once('exit',status=>{clearTimeout(timeout);desktop=ready&&status===0?'closed':'failed'})
  })
 }
 server.on('request',async(req,res)=>{

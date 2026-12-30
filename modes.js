@@ -359,7 +359,7 @@ async function refresh(){
   for(const id of ['model','teamModel'])updateModels(id,state.available)
   if(state.desktop){
    $('launch').hidden=['open','unavailable'].includes(state.desktop)
-   $('native').textContent=state.desktop==='unavailable'?'Open Freefall from the installed Windows app.':state.desktop==='open'?'Freefall is open. Choose Target in the native bar. Stop releases the window.':state.desktop==='closed'?'Freefall closed.':state.desktop==='failed'?'Could not start Freefall. Check the Windows setup instructions.':'Windows preview · Stop releases the selected window.'
+   $('native').textContent=state.desktop==='unavailable'?'Open Freefall from the installed Windows app.':state.desktop==='open'?'Freefall is ready. Type a task in the bar. Each step needs your approval.':state.desktop==='starting'?'Waiting for Freefall to appear…':state.desktop==='closed'?'Freefall closed.':state.desktop==='failed'?'Could not start Freefall. Check the Windows setup instructions.':'Windows preview · Stop clears the pending action.'
   }
   if(initial){
    initial=false
