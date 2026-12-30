@@ -67,6 +67,8 @@ jobs:
         run: docker pull "$(node --input-type=module -e "import {image} from './project.mjs'; console.log(image)")"
       - name: Verify the isolated Freefall sandbox
         run: node sandbox.mjs up 2
+      - name: Reject stale and dirty checkout evidence
+        run: node test-sandbox-provenance.mjs
       - name: Stop the test sandbox
         if: always()
         run: node sandbox.mjs stop 2
@@ -91,3 +93,4 @@ jobs:
           tag="desktop-$GITHUB_SHA"
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           gh release create "$tag" *.zip *.zip.sha256 --target "$GITHUB_SHA" --prerelease --title "LAW desktop · ${GITHUB_SHA:0:10}" --notes "Verified Windows preview from $GITHUB_SHA. Extract into a fresh folder. Existing local history stays separate."
+

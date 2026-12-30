@@ -1,14 +1,35 @@
 import assert from 'node:assert/strict'
 import {capabilities,openFixture} from './freefall.mjs'
-import {selectSize,manage,sizes} from './sandbox-manager.mjs'
+import {selectSize,manage,sizes,checkoutEvidence,requireCleanCheckout,requireRevision,sandboxIdentity,testReceipt} from './sandbox-manager.mjs'
 const limits={running:[],total:67e9}
 assert.equal(selectSize('auto',limits),2)
 for(const size of sizes)assert.equal(selectSize(size,limits),size)
-limits.running.push({size:64,healthy:true})
+limits.running.push({size:64,healthy:true,current:true})
 assert.equal(selectSize('auto',limits),64)
 assert.throws(()=>selectSize(8,limits),/exceed/)
 assert.throws(()=>selectSize(3,limits),/Unsupported/)
 await assert.rejects(manage({action:'shell',size:2}),/Invalid/)
+const current='a'.repeat(40),stale='b'.repeat(40),containerId='c'.repeat(64),imageId='sha256:'+'d'.repeat(64)
+assert.deepEqual(checkoutEvidence(current,''),{revision:current,clean:true})
+assert.deepEqual(checkoutEvidence(current,' M app.js'),{revision:current,clean:false})
+assert.deepEqual(checkoutEvidence('unknown',''),{revision:null,clean:false})
+assert.throws(()=>requireCleanCheckout(checkoutEvidence(current,' M app.js')),/uncommitted/)
+assert.throws(()=>requireCleanCheckout(checkoutEvidence()),/checkout/)
+assert.equal(requireCleanCheckout(checkoutEvidence(current,'')),current)
+assert.equal(requireRevision(current,current),current)
+assert.throws(()=>requireRevision(stale,current),/revision does not match/)
+assert.throws(()=>requireRevision(null,current),/revision does not match/)
+const mixed={running:[{size:2,healthy:true,current:false},{size:4,healthy:true,current:true}],total:10e9}
+assert.equal(selectSize('auto',mixed),4)
+assert.throws(()=>selectSize(2,mixed),/old or unverified/)
+assert.throws(()=>selectSize('auto',{...mixed,running:mixed.running.slice(0,1)}),/old or unverified/)
+assert.equal(selectSize('auto',{running:[{size:4,healthy:true,current:false}],total:8e9}),2)
+assert.deepEqual(sandboxIdentity({Id:containerId,Image:imageId,Config:{Labels:{'org.opencontainers.image.revision':current}}}),{containerId,imageId,revision:current})
+assert.throws(()=>sandboxIdentity({Id:containerId,Image:imageId,Config:{Labels:{}}}),/identity or build revision/)
+const receipt={schema:'law-freefall-test/v1',status:'passed',revision:current,containerId,imageId,sizeGB:2}
+assert.deepEqual(testReceipt('npm tests passed\n'+JSON.stringify(receipt),current,2),receipt)
+for(const bad of ['npm tests passed',JSON.stringify({...receipt,revision:stale}),JSON.stringify({...receipt,status:'failed'}),JSON.stringify({...receipt,containerId:'unknown'}),JSON.stringify({...receipt,imageId:'unknown'}),JSON.stringify({...receipt,sizeGB:4})])
+ assert.throws(()=>testReceipt(bad,current,2),/No verified test receipt/)
 
 const scope={session:'demo',target:'test-form',allow:['observe','fill','preview'],budget:4,durationMs:5000}
 const wire=x=>JSON.parse(JSON.stringify(x))
@@ -49,3 +70,5 @@ ms=5000
 assert.equal(call(other,'observe').reason,'expired')
 assert.equal(other.audit().filter(r=>r.executed).length,1)
 console.log('Freefall fixture scope, tickets, receipts, budget and revocation passed')
+console.log('Sandbox selection, checkout revision and test receipt provenance passed')
+
