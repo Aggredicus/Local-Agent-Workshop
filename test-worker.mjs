@@ -21,6 +21,20 @@ try{
    const state=await api('state')
    assert.equal(state.paused,boot>0)
    if(!boot){
+    const post=(body,headers={'X-Forge':'1'})=>fetch('http://'+host+'/pause',{method:'POST',headers,body,signal})
+    const pause='{"pause":true}'
+    for(const headers of [{},{'X-Forge':'1',Origin:'https://other.invalid'}]){
+     assert.equal((await post(pause,headers)).status,403)
+    }
+    for(const invalid of ['','{','null','42','[]','"private"']){
+     const res=await post(invalid)
+     assert.equal(res.status,400)
+     assert.doesNotMatch(await res.text(),/private|SyntaxError/)
+     assert.equal(res.headers.get('referrer-policy'),'no-referrer')
+     assert.equal(res.headers.get('x-frame-options'),'DENY')
+    }
+    assert.equal((await post(pause+' '.repeat(60000))).status,413)
+    assert.equal((await api('state')).paused,false)
     await api('pause',{pause:'true'},400)
     assert.ok((await api('pause',{pause:true})).paused)
     await api('queue',{kind:'Ask',model:'auto',prompt:'Keep this task',due:Date.now()})

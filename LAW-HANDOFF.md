@@ -1,13 +1,16 @@
-# Desktop integration and review
+# Desktop UX and security
 
 Objective - reconcile local review, compact chat, bounded workers, Docker readiness, evidence, the recovered desktop and RC3. Preserve local Git and existing data. Freefall now has a separate local test workspace. See README and the milestones below.
+Also retain the worker, phone, and per-agent draft integrity changes; local commits and release permission stay separate.
 
-Paths - app.js, index.html, workshop.css, server.mjs, project.mjs, continuity.mjs, package.json, test-*.mjs, README.md and the offline roadmap. RC3 supplies the newer release, consent, scope, diagnostics, phone and package code. Keep the reviewed local commit flow and worker receipt checks. A criterion verdict does not grant Git approval. The recovery scan regression is retained.
+Worker - server.mjs parses each write once, checks the envelope and returns safe errors. download-models.mjs refuses redirects. test-worker.mjs covers malformed, oversized and cross-origin requests and checks that pause state stays unchanged.
 
-Checks - local Windows Chrome UI and isolated preview passed, including the scan control, keyboard, reconnect, restart and accessibility checks. Agent, project, worker restart and delivery fixtures passed. Registry DNS prevented a clean local install. Existing dependencies matched the lockfile versions. Docker Desktop was unavailable, and local Git file transport was blocked by the sandbox. Require Windows and pinned Docker CI on the integrated head before promotion.
+Checks - reviewed the worker and model request paths and checked syntax. Run Windows Chrome and pinned Docker checks on the complete branch. Next verify phone isolation, draft recovery, handoff validation and Studio recovery. Accept only if rejected requests preserve state, a changed code clears prior access and invalid imports leave active work intact.
 
 Keep the desktop preview designation. No installation, migration or promotion. Require exact CI results before release.
+Limits - live model, physical phone, existing user data migration and interrupted power tests remain separate. The local Windows checkout and offline snapshot require refresh when connected. Keep the preview designation.
 
+Phone - phone.js binds cancellation to the last confirmed code and ignores outdated responses and timers. test-phone.mjs covers edits, silent autofill and page exit. Reviewed handlers and syntax. Next check imports and storage in Chrome.
 
 Evidence correction - evidence/run.mjs and evidence/PROTOCOL.md now cover proposal and approval with the same fixture. Checked both pinned signatures. Re-run all eight slots before interpreting results. Next verify that verdicts survive local approval.
 
@@ -26,3 +29,4 @@ Runtime - LAW Freefall.cmd and LAW Discord.cmd launch separately. Logs rotate. S
 
 Evidence binding - sandbox tests now require a clean checkout and matching full Git revision. The launcher pins the container ID, validates the image and revision, rechecks after testing and emits a structured local receipt. Repository distinguishes health from current-build verification. A detached Git worktree CI fixture exercises stale and dirty rejection without modifying the operator's branch. No new host input, network permission or automated approval. Verify the hosted Windows, pinned container and 2 GB sandbox jobs on this candidate before integration.
 
+Composer - app.js validates restored pins and draft fields, keeps unsaved changes per tab on write failures and isolates successful replies from storage errors. test-ui.mjs exercises switching agent drafts with malformed state and blocked writes. Checked syntax. Next verify project imports preserve the selected scope on failure.

@@ -1,3 +1,5 @@
+import {readFileSync} from 'node:fs'
+import {runInNewContext} from 'node:vm'
 import {randomUUID} from 'node:crypto'
 import {strict as assert} from 'node:assert'
 import {DatabaseSync} from 'node:sqlite'
@@ -48,3 +50,36 @@ assert.equal(await requestPage('/supervise','https://elsewhere.invalid'),undefin
 assert.deepEqual(JSON.parse(await requestPage('/supervise')),{task:1,status:'Running',stopped:false})
 assert.equal(calls,1)
 console.log('Phone grant scope, expiry, revocation, deduplication, redaction and origin checks passed')
+
+// Exercise the actual phone handlers, including out-of-order replies and autofill.
+const ui={code:{value:token},result:{},stop:{hidden:true},status:{},clear:{}}
+const timers=[],requests=[]
+let hide
+runInNewContext(readFileSync('phone.js','utf8'),{
+ document:{getElementById:id=>ui[id]},window:{addEventListener:(event,fn)=>{if(event==='pagehide')hide=fn}},
+ crypto:{randomUUID},AbortSignal,confirm:()=>true,setTimeout:fn=>timers.push(fn),
+ fetch:(url,options)=>new Promise(resolve=>requests.push({url,options,reply:task=>resolve({ok:true,json:async()=>({task,status:'Running'})})}))
+})
+const old=ui.status.onclick()
+ui.code.value=second.token
+ui.code.oninput()
+const current=ui.status.onclick()
+requests[0].reply(1)
+await old
+assert.equal(ui.status.disabled,true)
+assert.equal(ui.stop.hidden,true)
+assert.doesNotMatch(ui.result.textContent,/#1/)
+requests[1].reply(2)
+await current
+assert.equal(requests[1].options.redirect,'error')
+assert.equal(requests[1].options.credentials,'omit')
+assert.match(ui.result.textContent,/#2/)
+assert.equal(ui.stop.hidden,false)
+timers.shift()()
+ui.code.value=token
+await ui.stop.onclick()
+assert.equal(requests.length,2)
+assert.equal(ui.stop.hidden,true)
+assert.doesNotMatch(ui.result.textContent,/#2/)
+hide()
+assert.equal(ui.code.value,'')
