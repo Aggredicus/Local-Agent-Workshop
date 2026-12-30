@@ -49,3 +49,7 @@ These requirements reduce intellectual-property risk; they do not establish lega
 | F06 | Additional platform/app adapters | Reuse the contract, not OS-specific implementation; pass equivalent adapter tests and review permissions |
 
 First implement F01 as a small, offline-safe milestone after the roadmap's runtime-context and registry prerequisites are verified. No live host input or new permissions are authorized by this plan. Keep baseline LAW operational, commit each focused reviewed change, and run the standard Windows/Chrome and pinned Docker verification before integration.
+
+## Parallel desktop delivery pilot
+
+The original native command-bar candidate in FREEFALL-DESKTOP.md exercises an operator-selected window with an explicit approval for a single UIA operation. It adapts the scope/identity, bounded observation and evidence concepts from F01/F02 and reuses LAW local-model routing. Separate hosted browser demo is a synthetic simulation, not host access. This does not satisfy F02/F03 gates until actual Windows tests verify observations, actions and negative cases. No arbitrary input or self-granted scope. See the source-only installer ZIP and acceptance checklist.
