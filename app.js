@@ -930,7 +930,7 @@ async function scanBranch(offline,managed=false,pickFolder=false,sample=false,ch
    $('objective').value='Fix formatCount in format.mjs. Use the singular for one and plural for other counts.'
    $('criteria').value='One displays as 1 item.\nZero and three still display as 0 items and 3 items.'
    for(const id of ['expected','startProject','action'])$(id).value=''
-   $('awake').checked=$('allTargets').checked=false
+   $('simulate').checked=$('awake').checked=$('allTargets').checked=false
    $('attempts').value='2';$('profile').value='node --test'
    targets.add('format.mjs')
    $('scanStatus').textContent='Practice project · The original test fails on 1. Queue the repair, inspect the diff and record your verdict. No repository will change.'
@@ -952,9 +952,16 @@ async function submitProject(planned){
  const due=$('startProject').value?new Date($('startProject').value).getTime():Date.now()
  projectBusy=true;updateTargets()
  try{
-  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,experiment:$('useTrial').checked?cache.technique:0,lessons:$('useNotes').checked,versions:projectIndex.lessons.filter(l=>l.profile===profile).slice(0,3).map(l=>[l.id,l.version]),due})
+  const result=await api('project-run',{repo,branch,base,planned,reviewedScope,criteria:$('criteria').value,action:$('action').value.trim(),simulate:$('simulate').checked,managed:projectIndex.managed,after:Number($('afterTask').value)||null,offline:projectIndex.offline,paths:selectedPaths(),create:newPath(),model:$('repoModel').value,profile,prompt,attempts:Number($('attempts').value),expected:$('expected').value,all:$('allTargets').checked,awake:$('awake').checked,experiment:$('useTrial').checked?cache.technique:0,lessons:$('useNotes').checked,versions:projectIndex.lessons.filter(l=>l.profile===profile).slice(0,3).map(l=>[l.id,l.version]),due})
   $('projectError').textContent='';if(planned){await refresh();notify('Saved #'+result.id+' to the backlog');if(projectIndex?.managed)$('afterTask').append(new Option('#'+result.id+' · '+prompt.slice(0,60),result.id))}else go('task-'+result.id)
  }catch(e){$('projectError').textContent=e.message}finally{projectBusy=false;updateTargets()}
+}
+function restoreChecks(j){
+ const {action,criteria=[]}=j.project.contract||{}
+ $('action').value=action?[action.file,action.control,action.result,action.expected].join(' | '):''
+ $('simulate').checked=!!action?.simulate
+ $('browserChecks').open=!!action
+ $('criteria').value=criteria.map(c=>c.text).filter(t=>t!==j.prompt.trim()).join('\n')
 }
 let deciding=null
 async function decidePatch(decision){
@@ -998,6 +1005,7 @@ $('iterate').onclick=async()=>{
  expected=null;forget();invalidate()
  $('repo').value=r.repo;$('branch').value=r.branch;$('path').value=''
  $('objective').value=j.prompt;$('expected').value=r.expected||''
+ restoreChecks(j)
  $('attempts').value=r.attempts;$('allTargets').checked=r.all
  $('startProject').value='';$('awake').checked=false
  $('repoModel').value=online.includes(j.model)?j.model:'auto'
@@ -1023,9 +1031,7 @@ function renderReport(j,same){
   if($('objective').value.trim()&&$('objective').value!==j.prompt&&!confirm('Replace the current project draft?'))return
   invalidate();forget()
   $('repo').value=r.repo;$('branch').value=r.branch;$('objective').value=j.prompt
-  const a=r.contract?.action
-  $('action').value=a?[a.file,a.control,a.result,a.expected].join(' | '):''
-  $('criteria').value=(r.contract?.criteria||[]).map(c=>c.text).filter(t=>!j.prompt.includes(t)).join('\n')
+  restoreChecks(j)
   $('expected').value=r.expected||'';$('startProject').value='';$('allTargets').checked=false
   $('awake').checked=false;$('attempts').value=r.attempts;expected=r.base
   $('path').value='';$('single').open=false
@@ -1070,7 +1076,9 @@ function renderReport(j,same){
   const line=node('div'),name=e.stage==='Edit'?'Edit '+e.attempt:e.stage
   line.dataset.state=e.status
   line.append(node('strong',name),node('span',e.status),node('small',(e.ms/1000).toFixed(1)+' s'+(e.tokens!=null?' · '+e.tokens+' tokens':'')))
-  if(e.detail)line.append(node('p',e.detail))
+  if(e.simulation){
+   for(const run of e.simulation)line.append(node('p',run.input+' · '+run.width+' px · '+(run.passed?'Pass':'Fail')+' · '+run.detail))
+  }else if(e.detail)line.append(node('p',e.detail))
   return line
  }))
  if(!evidence.length&&r.baseline)$('checkList').textContent='Baseline '+r.baseline+' · '+(r.used||0)+' attempts used. See the saved log for details.'

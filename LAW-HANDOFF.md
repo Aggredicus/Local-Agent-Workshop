@@ -15,3 +15,4 @@ Verdicts - evidence.mjs and test-evidence.mjs preserve the original task and evi
 
 Freefall prerequisite - project.mjs sends the exact project base, scope, selected check, platform and limits with edit requests. node test-project.mjs passed. No desktop tools exposed. Next verify fixture-only authorization and revocation in isolation.
 F01 - freefall.mjs is a test-only registry and in-memory form. node test-freefall.mjs passed invalid scope, denied requests, fresh single-use tickets, budgets, deadlines, revocation and receipt serialization. No desktop endpoint. Next add explicit UX feedback with zero implicit permissions.
+Freefall simulations - opt into touch, mouse and keyboard checks for one static action. See project.mjs, server.mjs, app.js and index.html. node test-behavior.mjs and test-agent-ui.mjs passed with scripted repairs. Next verify Docker replay and separate human scores.

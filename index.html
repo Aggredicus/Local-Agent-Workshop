@@ -149,9 +149,11 @@
 <hr><h3>Verification and schedule</h3>
 <div class="line"><label>Offline test command<select id="profile"></select></label><label>Attempts including first<input type="number" min="1" max="4" id="attempts" value="3"></label></div>
 <label>What must work? One outcome per line, up to eight<textarea id="criteria" maxlength="1200" placeholder="For example, saving and reopening preserves the selected cell."></textarea></label>
-<details class="requirements"><summary>Verify a browser action · optional</summary>
+<details class="requirements" id="browserChecks"><summary>Freefall · simulate a user action</summary>
 <p>For a static page, check that clicking a control changes visible text at phone and desktop widths. Requires the local law-action:1 image described in README.</p>
-<label>HTML file | button ID | result ID | exact new text<input id="action" maxlength="400" placeholder="index.html | archive | status | Archived"></label></details>
+<label>HTML file | button ID | result ID | exact new text<input id="action" maxlength="400" placeholder="index.html | archive | status | Archived"></label>
+<label class="tick"><input type="checkbox" id="simulate">Simulate phone touch, desktop mouse and Tab then Enter</label>
+<p>LAW tests the original and each candidate that passes the selected checks. Failed interactions guide the next attempt within your budget.</p></details>
 <label>Required source text · optional<input type="text" id="expected" maxlength="200"></label>
 <label>Start at · local time, within 24 hours<input id="startProject" type="datetime-local"></label>
 

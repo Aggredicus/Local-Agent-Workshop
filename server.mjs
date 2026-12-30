@@ -417,7 +417,7 @@ async function projects(req,send,q){
   const warning=scopeWarning(review,q.all===true)
   if(warning&&q.reviewedScope!==warning)throw Error('Review file selection. '+warning)
   const contract=contractFor(prompt,paths,profile,q.criteria)
-  contract.action=parseAction(q.action)
+  contract.action=parseAction(q.action,q.simulate)
   if(contract.action&&!Object.hasOwn(p.files,contract.action.file))throw Error('Select an indexed HTML page for the browser action.')
   Object.assign(contract,{create,objective:digest(prompt),required:q.expected,all:q.all===true})
   const experiment=q.experiment||0

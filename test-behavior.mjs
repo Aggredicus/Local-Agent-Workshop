@@ -26,4 +26,22 @@ await runProject({project,paths:['index.html'],profile:'node --test',attempts:2,
 assert.equal(used,2)
 assert.deepEqual(record.evidence.filter(e=>e.stage==='Browser action').map(e=>e.status),['failed','passed'])
 assert.ok(record.proof.action)
+assert.throws(()=>parseAction('',true))
+const simulation=parseAction('index.html | archive | result | Archived',true)
+const mouseOnly=active.replace('<button','<button tabindex="-1"')
+const prompts=[]
+await runProject({project:{...project,files:{'index.html':inert}},paths:['index.html'],profile:'node --test',attempts:2,contract:{action:simulation}},{
+ prompt:'Enable Archive',signal,report(){},checkpoint:s=>{record=structuredClone(s)},
+ generate:async({feedback,prompt})=>{
+  assert.match(prompt,/Tab then Enter/)
+  prompts.push(feedback)
+  return [{path:'index.html',before:prompts.length===1?inert:mouseOnly,after:prompts.length===1?mouseOnly:active}]
+ },test:async()=>({passed:true,log:'unit fixture'}),verify:testClick
+})
+const rounds=record.evidence.filter(e=>e.simulation).map(e=>e.simulation)
+assert.deepEqual(rounds.map(r=>r.map(s=>s.passed)),[[false,false,false],[true,true,false],[true,true,true]])
+assert.deepEqual(rounds[2].map(r=>r.input),['touch','mouse','keyboard'])
+assert.match(prompts[1],/keyboard.*Tab/)
+assert.equal(record.proof.action.simulate,true)
+console.log('Freefall simulated touch, mouse and keyboard. Retry repaired keyboard access.')
 console.log('Independent browser action rejected comments, inert controls and pre-filled text. Repair passed both widths.')
