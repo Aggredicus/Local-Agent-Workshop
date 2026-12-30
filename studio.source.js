@@ -1,3 +1,4 @@
+const browserDemo=document.documentElement.hasAttribute('data-browser-demo')
 import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 let sculpt
@@ -133,7 +134,7 @@ function set(next,name,i=0,reset=true,save=true,turns=thread,preview=false){
  })
  inspect(i);$('badge').textContent=data.parts.length+(data.parts.length===1?' PART':' PARTS')+'  /  PERSPECTIVE'
  if(reset)fit();else draw()
- if(!preview){localStorage.setItem('forgeScene',JSON.stringify({data,title,thread}));renderThread()}
+ if(!preview){if(!browserDemo)localStorage.setItem('forgeScene',JSON.stringify({data,title,thread}));renderThread()}
 }
 function change(fn){
  const copy=structuredClone(data)
@@ -161,8 +162,10 @@ $('export').onclick=async()=>{
  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes],{type:'model/gltf-binary'}));a.download='Local-Agent-Workshop-'+Date.now()+'.glb';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
  }catch(e){error(e)}
 }
-try{const saved=JSON.parse(localStorage.getItem('forgeScene'));set(saved.data,saved.title,0,true,true,saved.thread||[])}catch{$('demo').click()}
+if(browserDemo)$('demo').click()
+else try{const saved=JSON.parse(localStorage.getItem('forgeScene'));set(saved.data,saved.title,0,true,true,saved.thread||[])}catch{$('demo').click()}
 async function api(path,body){
+ if(browserDemo)throw Error('Local model generation requires the installed Windows application.')
  const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(body?{method:'POST',body:JSON.stringify(body)}:{})})
  const out=await r.json();if(!r.ok)throw Error(out.error||'Workshop unavailable');return out
 }
@@ -262,9 +265,9 @@ function finish(job){
 }
 $('edit').checked=!!thread.length||title.startsWith('Scene #')||title==='Edited scene'||title==='Hand · study'
 let resume=null
-try{resume=JSON.parse(localStorage.getItem('lawStudioPending')||'null')}catch{error('Saved activity is unreadable. Load a revision from scene history.')}
+try{if(!browserDemo)resume=JSON.parse(localStorage.getItem('lawStudioPending')||'null')}catch{error('Saved activity is unreadable. Load a revision from scene history.')}
 if(Number.isSafeInteger(resume?.id))start(resume.id,resume.edit)
-else if(/^#\d+$/.test(location.hash))load(Number(location.hash.slice(1)))
+else if(!browserDemo&&/^#\d+$/.test(location.hash))load(Number(location.hash.slice(1)))
 function options(el,list){
  const prior=el.value
  if(el.dataset.list===JSON.stringify(list))return
@@ -304,7 +307,11 @@ $('form').onsubmit=async e=>{
  }catch(e){error(e)}finally{busy=false;lock()}
 }
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}}
-refresh()
+if(browserDemo){
+ $('health').textContent='Interactive browser demo'
+ $('status').textContent='Edit samples and export locally. AI generation requires installed LAW.'
+ lock()
+}else refresh()
 let toastTimer
 function notice(text){
  $('toast').textContent=text;$('toast').hidden=false
@@ -361,7 +368,9 @@ window.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea,select')||$('guide').open)return
  if(e.ctrlKey&&e.key.toLowerCase()==='z'){e.preventDefault();$(e.shiftKey?'redo':'undo').click()}
 })
-$('prompt').value=sessionStorage.getItem('lawStudioDraft')||''
-$('prompt').oninput=()=>sessionStorage.setItem('lawStudioDraft',$('prompt').value)
+if(!browserDemo){
+ $('prompt').value=sessionStorage.getItem('lawStudioDraft')||''
+ $('prompt').oninput=()=>sessionStorage.setItem('lawStudioDraft',$('prompt').value)
+}
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();error('Graphics context lost. Reload Studio if the preview does not recover.')})
 canvas.addEventListener('webglcontextrestored',()=>{draw();$('message').textContent=''})

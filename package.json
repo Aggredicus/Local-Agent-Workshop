@@ -12,7 +12,7 @@
     "test:docker": "node test-project.mjs --docker && node test-evidence.mjs --docker",
     "docker:ready": "node docker-readiness.mjs",
     "start": "node server.mjs",
-    "test:ui": "npm run build && node test-behavior.mjs && node test-journey.mjs && node test-ui.mjs && node test-freefall-demo.mjs",
+    "test:ui": "npm run build && node test-behavior.mjs && node test-journey.mjs && node test-ui.mjs && node test-freefall-demo.mjs && node test-demo-site.mjs",
     "check": "npm test && npm run test:ui"
   },
   "dependencies": {
