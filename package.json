@@ -7,12 +7,12 @@
   },
   "scripts": {
     "build": "esbuild studio.source.js --bundle --minify --outfile=studio.js",
-    "test": "node --check arm.mjs && node --check test-package.mjs && node --check launch.mjs && node --check icons.js && node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-freefall.mjs && node test-discord.mjs && node test-router.mjs && node test-repository.mjs && node test-project.mjs && node --test test-docker-readiness.mjs && node test-agent-ui.mjs && node test-agents.mjs && node test-continuity.mjs && node test-evidence.mjs && node test-trials.mjs && node test-worker.mjs && node --check phone.js && node test-phone.mjs && node test-maintenance.mjs && node test-delivery.mjs",
+    "test": "node --check arm.mjs && node --check test-package.mjs && node --check launch.mjs && node --check icons.js && node --check server.mjs && node --check app.js && node --check download-models.mjs && node test-freefall.mjs && node test-freefall-desktop.mjs && node test-discord.mjs && node test-router.mjs && node test-repository.mjs && node test-project.mjs && node --test test-docker-readiness.mjs && node test-agent-ui.mjs && node test-agents.mjs && node test-continuity.mjs && node test-evidence.mjs && node test-trials.mjs && node test-worker.mjs && node --check phone.js && node test-phone.mjs && node test-maintenance.mjs && node test-delivery.mjs",
     "benchmark": "node benchmark.mjs",
     "test:docker": "node test-project.mjs --docker && node test-evidence.mjs --docker",
     "docker:ready": "node docker-readiness.mjs",
     "start": "node server.mjs",
-    "test:ui": "npm run build && node test-behavior.mjs && node test-journey.mjs && node test-ui.mjs",
+    "test:ui": "npm run build && node test-behavior.mjs && node test-journey.mjs && node test-ui.mjs && node test-freefall-demo.mjs",
     "check": "npm test && npm run test:ui"
   },
   "dependencies": {
