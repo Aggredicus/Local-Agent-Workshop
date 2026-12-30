@@ -719,6 +719,7 @@ server.on('request',async(req,res)=>{
   }
   if(req.url==='/pause'){
    const {pause}=JSON.parse(body)
+   if(freefall&&input.session!==undefined&&input.session!==preview.session)return send({},409)
    if(typeof pause!=='boolean')return send({error:'Choose pause or resume.'},400)
    sql('UPDATE controls SET paused=? WHERE id=1').run(+pause)
    wake()
