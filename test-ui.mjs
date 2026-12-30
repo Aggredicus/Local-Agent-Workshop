@@ -301,6 +301,23 @@ try{
  await p.click('#inspector summary')
 
  await p.setViewportSize({width:390,height:844});await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(3100);await shot('studio-mobile')
+ const isolated=await browser.newPage()
+ isolated.on('pageerror',e=>errors.push(e.message))
+ await isolated.addInitScript(()=>{
+  localStorage.setItem('lawSaved','{}')
+  localStorage.setItem('lawDraft','{"prompt":{},"mode":[]}')
+  Storage.prototype.setItem=Storage.prototype.removeItem=()=>{throw new Error('Storage blocked')}
+ })
+ await isolated.goto(base)
+ await isolated.waitForSelector('#agents button')
+ assert.equal(await isolated.inputValue('#prompt'),'')
+ await isolated.fill('#prompt','Temporary main draft')
+ await isolated.locator('#agents button').nth(1).click()
+ assert.equal(await isolated.inputValue('#prompt'),'')
+ await isolated.fill('#prompt','Temporary second draft')
+ await isolated.locator('#agents button').first().click()
+ assert.equal(await isolated.inputValue('#prompt'),'Temporary main draft')
+ await isolated.close()
  assert.deepEqual(errors,[])
  console.log('Smoke tests passed')
 }finally{await browser.close();w.kill();mock.closeAllConnections();mock.close()}
