@@ -278,57 +278,95 @@ const roles=[
  ['Builder','Propose an implementation'],
  ['Main','Review the approach and tests']
 ]
-const team=roles.map(([agent,role])=>{
- const el=make('details'),heading=make('summary'),status=make('small','Ready'),reply=make('div')
- heading.append(make('strong',agent),make('span',role),status)
- reply.className='answer';reply.textContent='Waiting for a brief.'
- el.append(heading,reply);$('team').append(el)
- return {el,agent,role,status,reply}
-})
-let dispatching=false
+function agentRows(container){
+ return roles.map(([agent,role])=>{
+  const el=make('details'),heading=make('summary'),status=make('small','Ready'),reply=make('div')
+  heading.append(make('strong',agent),make('span',role),status)
+  reply.className='answer';reply.textContent='Waiting for a message.'
+  el.append(heading,reply);container.append(el)
+  return {el,agent,role,status,reply}
+ })
+}
+let team=agentRows($('team')),rounds=[],dispatching=false
+const members=()=>rounds.flatMap(r=>r.team)
 function showAgent(member,job){
  member.job=job
  member.status.textContent=job.status
  answer(member.reply,job.result||job.status)
+}
+function addRound(text,at){
+ if(rounds.length){
+  const group=make('div')
+  group.className='earlier'
+  for(const m of team){m.el.open=false;group.append(m.el)}
+  $('timeline').append(group)
+  team=agentRows($('team'))
+ }
+ const line=make('div')
+ line.className='dispatch'
+ line.append(timeLabel(at),make('span',text))
+ $('timeline').append(line)
+ rounds.push({team,text,at})
+ $('run').textContent='Send follow-up'
+ $('goal').placeholder='Add context or revise the plan…'
+ $('resetTeam').hidden=false
 }
 function controls(){
  const pending=busy(selected)
  $('send').hidden=!!pending;$('stop').hidden=!pending
  $('send').disabled=!available||$('model').selectedOptions[0]?.disabled||loading||submitting||!!pending||!!selected&&selected.status!=='Done'
  $('fresh').disabled=$('history').disabled=$('message').readOnly=submitting||loading
- const running=team.some(m=>busy(m.job))
- $('run').disabled=!available||$('teamModel').selectedOptions[0]?.disabled||dispatching||running
- $('goal').readOnly=demo||dispatching||running
+ const running=members().some(m=>busy(m.job))
+ $('run').disabled=!available||$('teamModel').selectedOptions[0]?.disabled||dispatching
+ $('resetTeam').disabled=dispatching||running
  $('cancelTeam').hidden=dispatching||!running||demo
  $('collect').hidden=dispatching||running||!team.some(m=>m.job?.status==='Done')
 }
+$('resetTeam').onclick=()=>{
+ rounds=[];$('team').replaceChildren();$('timeline').replaceChildren()
+ team=agentRows($('team'));remember('rounds',[])
+ $('run').textContent='Run swarm';$('resetTeam').hidden=true
+ $('goal').placeholder='Describe a task for the team…'
+ controls();$('goal').focus()
+}
+$('goal').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('run').disabled)$('brief').requestSubmit()}
+}
+$('goal').oninput=()=>remember('goal',$('goal').value)
 $('brief').onsubmit=async e=>{
  e.preventDefault()
- const goal=$('goal').value.trim(),model=$('teamModel').value
+ const at=Date.now(),goal=$('goal').value.trim(),model=$('teamModel').value
  if(!goal||$('run').disabled)return
- if(!demo)remember('team',[])
- revision=''
+ const parents=team.map(m=>m.job?.id||null)
  dispatching=true
- for(const m of team){m.job=null;m.status.textContent='Waiting';m.reply.textContent='Waiting for assignment.';m.el.open=false}
- controls()
+ addRound(goal,at)
+ for(const m of team)showAgent(m,{status:'Sending'})
+ $('goal').value='';remember('goal','');controls()
+ $('goal').focus();$('goal').scrollIntoView({block:'nearest'})
  try{
-  for(const [i,m] of team.entries()){
-   const prompt=m.role+'. Work independently and give a concise, practical answer.\n\n'+goal
-   if(demo){
-    showAgent(m,{status:'Done',result:samples[i]})
-   }else{
-    const {id}=await api('queue',{kind:'Ask',agent:m.agent,model,prompt,due:Date.now()})
-    showAgent(m,{id,status:'Queued'})
-    remember('team',team.map(a=>a.job?.id||null))
-   }
+  if(demo){
+   team.forEach((m,i)=>showAgent(m,{status:'Done',result:rounds.length===1?samples[i]:[
+    'Check which requirements change with this update.',
+    'Keep the original notes screen and revise the affected step.',
+    'Test the revised flow as well as the original save and reload.'
+   ][i]}))
+  }else{
+   const {ids}=await api('swarm',{prompt:goal,model,parents,at})
+   team.forEach((m,i)=>showAgent(m,{id:ids[i],status:'Queued'}))
+   revision=''
+   remember('rounds',rounds.map(r=>({at:r.at,ids:r.team.map(m=>m.job?.id||null)})))
+   scheduleRefresh(150)
   }
   team[0].el.open=true
- }catch(err){warn(err.message+' Check History for assignments already queued.')}
- finally{dispatching=false;controls()}
+ }catch(err){
+  for(const m of team)showAgent(m,{status:'Unconfirmed',result:'Check History before retrying.'})
+  if(!$('goal').value)$('goal').value=goal
+  warn(err.message+' Check History for assignments already queued.')
+ }finally{dispatching=false;controls()}
 }
 $('cancelTeam').onclick=async()=>{
  if(!confirm('Cancel all unfinished assignments in this swarm?'))return
- try{await Promise.all(team.filter(m=>busy(m.job)).map(m=>api('cancel',{id:m.job.id})))}catch(e){warn(e)}
+ try{await Promise.all(members().filter(m=>busy(m.job)).map(m=>api('cancel',{id:m.job.id})))}catch(e){warn(e)}
 }
 $('collect').onclick=async()=>{
  if(submitting||loading)return
@@ -399,12 +437,19 @@ async function refresh(){
   }
   if(initial){
    initial=false
-   const last=read('chat'),saved=read('team')
+   const last=read('chat'),saved=read('rounds')
    if(!selected&&!ticket&&!submitting&&jobs.some(j=>j.id===last&&j.kind==='Ask'))await selectChat(last,true)
-   if(Array.isArray(saved)&&!dispatching){
-    for(const [i,m] of team.entries()){
-     if(jobs.some(j=>j.id===saved[i]&&j.agent===m.agent&&j.kind==='Ask'))showAgent(m,await api('job/'+saved[i]))
-    }
+   if(Array.isArray(saved)&&!dispatching&&!rounds.length){
+    dispatching=true;controls()
+    try{
+     for(const r of saved){
+      if(!Array.isArray(r?.ids)||r.ids.length!==3||!Number.isSafeInteger(r.at)||Math.abs(r.at)>8640000000000000)continue
+      if(!roles.every(([agent],i)=>jobs.some(j=>j.id===r.ids[i]&&j.kind==='Ask'&&j.agent===agent)))continue
+      const tasks=await Promise.all(r.ids.map(id=>api('job/'+id)))
+      addRound(tasks[0].prompt.split('\n\n').slice(1).join('\n\n'),r.at)
+      team.forEach((m,i)=>showAgent(m,tasks[i]))
+     }
+    }finally{dispatching=false}
    }
   }
   if(busy(selected)){
@@ -412,7 +457,7 @@ async function refresh(){
    const job=await api('job/'+id)
    if(selected?.id===id&&job.id&&(job.status!==selected.status||job.result!==selected.result)){selected=job;renderChat()}
   }
-  for(const m of team.filter(m=>busy(m.job))){
+  for(const m of members().filter(m=>busy(m.job))){
    const id=m.job.id
    const job=await api('job/'+id)
    if(job.id===id&&m.job?.id===id&&(job.status!==m.job.status||job.result!==m.job.result))showAgent(m,job)
@@ -424,7 +469,7 @@ async function refresh(){
  }finally{
   controls()
   refreshing=false
-  scheduleRefresh(busy(selected)||team.some(m=>busy(m.job))?600:2600)
+  scheduleRefresh(busy(selected)||members().some(m=>busy(m.job))?600:2600)
  }
 }
 if(demo){
@@ -434,6 +479,10 @@ if(demo){
  $('model').disabled=true
  $('schedule').textContent='Sample answers for the notes app · No agents run in this demo.'
  $('goal').value='Plan a simple offline notes app.'
- $('goal').readOnly=true
+ $('goal').placeholder='Send a sample follow-up…'
  available=true;controls()
-}else{if(!read('chat'))restoreDraft();refresh()}
+ }else{
+ if(typeof read('goal')==='string')$('goal').value=read('goal')
+ if(!read('chat'))restoreDraft()
+ refresh()
+}

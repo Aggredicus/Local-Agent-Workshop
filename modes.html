@@ -72,13 +72,15 @@
 </section>
 <section hidden id="swarm" aria-labelledby="swarm-title">
  <h1 id="swarm-title">Run a swarm</h1>
- <p>One brief, three perspectives. Review the replies together.</p>
+ <p>Keep sending updates as the team works. Each agent gets your next message in order.</p>
  <form id="brief">
-  <textarea id="goal" required maxlength="4400" rows="3" aria-label="Team brief" placeholder="Describe a task for the team…"></textarea>
+  <div id="timeline" aria-label="Swarm messages"></div>
   <div id="team"></div>
+  <textarea id="goal" required maxlength="4400" rows="3" aria-label="Team brief" placeholder="Describe a task for the team…"></textarea>
   <div class="row local"><select id="teamModel" aria-label="Team model"></select><label><input type="checkbox" id="parallel"> Allow two at once</label></div>
   <p class="note" id="schedule"></p>
   <button class="primary" id="run" disabled>Run swarm</button>
+  <button type="button" id="resetTeam" hidden>New swarm</button>
   <button id="cancelTeam" type="button" hidden>Stop swarm</button>
  </form>
  <button id="collect" hidden>Bring replies to chat</button>

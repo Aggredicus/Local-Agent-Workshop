@@ -131,3 +131,13 @@ dialog label{display:block;border-top:1px solid var(--line);border-radius:0}
 #latest{background:var(--raised);min-height:30px}
 time{font-variant-numeric:tabular-nums}
 @media(max-width:560px){html[data-demo] #model{display:none}#live{font-size:13px}#model{font-size:13px;max-width:calc(100% - 127px)}#manage{padding:0 6px}}
+#timeline:empty{display:none}
+#timeline,.earlier{display:grid;gap:10px;min-width:0}
+.dispatch{display:flex;align-items:baseline;gap:14px;text-align:left;background:var(--raised);border-radius:16px;padding:14px 18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.dispatch time{color:var(--iris);font-size:13px;white-space:nowrap}
+.earlier summary{padding:12px 18px}
+#brief,.earlier,#timeline,#team{grid-template-columns:minmax(0,1fr)}
+#swarm:has(.dispatch){justify-content:start}
+#swarm:has(.dispatch) h1{font-size:28px}
+#swarm:has(.dispatch) #goal{min-height:68px;height:78px}
+body:has(#swarm:not([hidden])) header{position:sticky;top:0;background:var(--night);z-index:2}
