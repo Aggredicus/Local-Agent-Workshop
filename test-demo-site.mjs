@@ -19,6 +19,7 @@ try{
  const open=name=>page.getByRole('link',{name,exact:true}).click()
  const button=name=>page.getByRole('button',{name,exact:true}).click()
  assert.equal(await page.locator('#live').getAttribute('href'),'http://127.0.0.1:17464/modes.html#chat')
+ assert.match(readFileSync('_site/freefall-demo/index.html','utf8'),/index.html#computer/)
  await button('Write code')
  await page.locator('#log pre').waitFor()
  assert.match(await page.locator('#log').innerText(),/new Set/)

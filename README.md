@@ -18,7 +18,7 @@ See the [design reference and token check](docs/workspaces.md).
 
 | Demo | Open or download |
 |---|---|
-| **Freefall Desktop** — interactive narrative command-bar simulation | [Launch Freefall](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/) · [Windows installer preview](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/freefall-desktop.zip) |
+| **Freefall Desktop** — interactive narrative command-bar simulation | [Launch Computer](https://aggredicus.github.io/Local-Agent-Workshop/#computer) · [Windows installer preview](https://aggredicus.github.io/Local-Agent-Workshop/freefall-demo/freefall-desktop.zip) |
 | **3D Studio** — actual browser scene editor, samples and export | [Launch 3D Studio](https://aggredicus.github.io/Local-Agent-Workshop/studio-demo/) |
 | **Local Agent Workshop** — full Windows worker and Ollama integration | [Download verified LAW Windows previews](https://github.com/Aggredicus/Local-Agent-Workshop/releases) |
 

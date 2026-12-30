@@ -11,3 +11,4 @@ Freefall — the bar reports readiness only after showing its native window. Aut
 
 Chat — remember model selection across reloads, link from Pages to local chat without passing user text, show history and timestamps, and restore turn branching and scroll controls. A clean Chrome profile listed all 13 models. Llama to Gemma conversation recall, draft recovery and model retention passed with real Ollama. Pending full release checks.
 Swarm — time-stamped messages remain available while earlier replies run. Each dispatch is one SQLite transaction. Agent threads are isolated. Check real follow-ups and hosted packaging before release.
+Tools — reuse the Workshop switcher, bloom, tokens and navigation in Tasks, Repository, Models and Studio. Earlier chat links open the shared composer. Next check mobile widths, accessibility, the installed package and active workers.

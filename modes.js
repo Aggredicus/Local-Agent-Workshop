@@ -104,7 +104,12 @@ function openDialog(history){
  $('drawer').showModal()
 }
 $('drawer').querySelector('button').onclick=()=>$('drawer').close()
+for(const link of $('links').querySelectorAll('a'))link.onclick=()=>$('drawer').close()
 $('more').onclick=()=>openDialog(false)
+$('compactWindow').onclick=()=>{
+ $('drawer').close()
+ window.open('/modes.html#chat'+(selected?'-'+selected.id:''),'_blank','popup,noopener,width=420,height=680')
+}
 $('drawer').addEventListener('click',e=>{if(e.target===$('drawer')&&!e.target.matches(':hover'))$('drawer').close()})
 async function api(path,body){
  if(demo)throw Error('Local worker required.')
@@ -437,7 +442,9 @@ async function refresh(){
   }
   if(initial){
    initial=false
-   const last=read('chat'),saved=read('rounds')
+   const linked=/^#chat-([1-9]\d*)$/.exec(location.hash)
+   const last=linked?Number(linked[1]):read('chat'),saved=read('rounds')
+   if(linked)history.replaceState(null,'','#chat')
    if(!selected&&!ticket&&!submitting&&jobs.some(j=>j.id===last&&j.kind==='Ask'))await selectChat(last,true)
    if(Array.isArray(saved)&&!dispatching&&!rounds.length){
     dispatching=true;controls()
