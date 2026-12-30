@@ -15,7 +15,7 @@ const spec=()=>({project,paths,attempts:3,profile:'node --test'})
 const one={path:'a.mjs',before:'a = 1',after:'a = 2'}
 const two={path:'b.mjs',before:'b = 2',after:'b = 1'}
 for(const path of ['../a.js','C:/temp/a.js','a/../b.ts','.git/config.js','node_modules/lib.js','x/.env.js','private.key.json','credentials.json','nul.txt','sub/aux.txt','a.js:ads'])assert.equal(sourcePath(path),false)
-for(const path of ['test.mjs','a.test.js','package.json','scripts/verify.js','tests/abc.py','AGENTS.md','freefall-desktop-plan.mjs','freefall-desktop-native.ps1','freefall-demo/index.html','scripts/build-freefall-installer.py'])assert.equal(editable(path),false)
+for(const path of ['test.mjs','a.test.js','package.json','scripts/verify.js','tests/abc.py','AGENTS.md','freefall-desktop-plan.mjs','freefall-desktop-native.ps1','freefall-demo/index.html','scripts/build-freefall-installer.py','freefall-observer.mjs','freefall-observe.ps1','demo-site/index.html'])assert.equal(editable(path),false)
 assert.throws(()=>checkPlan(project,['a.mjs','bad.mjs'],'node --test',2))
 assert.throws(()=>checkPlan(project,paths,'shell',3))
 assert.throws(()=>revise(files,paths,[one,{...two,path:'test.mjs'}]))
@@ -96,3 +96,4 @@ if(live){
  console.log('Filtered LAW snapshot passed npm test offline · '+Object.keys(project.files).length+' files at '+base)
 }
 console.log('Project scope, retry, checkpoint, budget and cancellation passed'+(live?' with offline Docker':''))
+

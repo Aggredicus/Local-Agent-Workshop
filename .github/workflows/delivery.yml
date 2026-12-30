@@ -32,6 +32,8 @@ jobs:
             if ($errors.Count -gt 0) { $errors | Out-String | Write-Error; exit 1 }
           }
       - run: npm run check
+      - name: Verify read-only Freefall owned Windows fixture
+        run: npm run test:freefall-observe
       - run: ./package-windows.ps1
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)

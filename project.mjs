@@ -507,3 +507,4 @@ export async function readRevision(cwd,{repo,branch,base},signal){
   const rootEntries=[...new Set(names.map(row=>row.slice(row.indexOf('\t')+1).split('/')[0].toLowerCase()).filter(name=>/^[a-z][\w-]{0,63}\.\w+$/.test(name)).map(digest))]
   return {repo,branch,base,total:names.length,files,rootEntries}
 }
+
