@@ -45,6 +45,7 @@ select{padding-left:4px;max-width:76%;text-overflow:ellipsis}
 #send{width:40px;min-height:40px;padding:0}
 #send svg{width:22px;height:22px}
 .starters,.tools{flex-wrap:wrap;gap:12px}
+#model:disabled{appearance:none;opacity:1;cursor:default}
 .starters button{border:1px solid var(--line);padding:0 16px}
 .tools{gap:4px}
 #chat{gap:20px}
@@ -93,6 +94,7 @@ dialog a,dialog #recent button,dialog label{justify-content:start;border-radius:
 dialog label{display:block;border-top:1px solid var(--line);border-radius:0}
 #error{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--panel);padding:10px 12px 10px 18px;display:flex;align-items:center;border:1px solid var(--rose);max-width:96vw;width:max-content;color:var(--rose);border-radius:16px;z-index:3}
 .veil{position:fixed;inset:0;pointer-events:none;display:grid;place-items:center;visibility:hidden;perspective:920px}
+.veil i{position:absolute;width:min(49vw,46vh);aspect-ratio:1;border:1px solid var(--iris);border-radius:50%;opacity:0;box-shadow:0 0 30px #b7a5ff15}
 .veil img{width:min(65vw,60vh);height:auto;filter:drop-shadow(0 0 18px #8677ff)}
 @media(max-width:920px){
  :root{--header:126px}

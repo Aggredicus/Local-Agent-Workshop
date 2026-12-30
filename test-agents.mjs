@@ -32,7 +32,7 @@ const fixture='http://127.0.0.1:'+mock.address().port
 const file=join(dir,'server.mjs')
 async function start(gib){
  const source=readFileSync('server.mjs','utf8')
-  .replace('const port=smoke?0:17461','const port=0')
+  .replace('const port=smoke?0:separate?17464:17461','const port=0')
   .replace('http://127.0.0.1:11434',fixture)
   .replace("server.listen(port,'127.0.0.1',ready)","server.listen(0,'127.0.0.1',async()=>{host='127.0.0.1:'+server.address().port;await ready();process.send(host)})")
   .replaceAll('os.freemem()',String(gib*2**30))

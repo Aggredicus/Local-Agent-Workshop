@@ -22,6 +22,8 @@ try{
    assert.equal(state.paused,boot>0)
    if(!boot){
     const post=(body,headers={'X-Forge':'1'})=>fetch('http://'+host+'/pause',{method:'POST',headers,body,signal})
+    await api('freefall-open',{},403)
+    await api('freefall-open',{target:'a window'},403)
     const pause='{"pause":true}'
     for(const headers of [{},{'X-Forge':'1',Origin:'https://other.invalid'}]){
      assert.equal((await post(pause,headers)).status,403)

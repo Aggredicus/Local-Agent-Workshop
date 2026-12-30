@@ -45,6 +45,13 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 $('reduce').checked=read('reduce')===true
 $('reduce').onchange=()=>remember('reduce',$('reduce').checked)
 const veil=document.querySelector('.veil')
+// Six circles touch at the center. Their intersection traces the same
+// sixfold geometry seen in the mark while the workspace changes depth.
+const petals=Array.from({length:6},(_,i)=>{
+ const ring=make('i')
+ veil.append(ring)
+ return {ring,angle:i*60}
+})
 const routes=['chat','studio','computer','swarm']
 let current,transition=0
 async function switchMode(){
@@ -53,7 +60,7 @@ async function switchMode(){
  const duration=parseInt(getComputedStyle(document.documentElement).getPropertyValue('--shift'),10)
  const animate=current&&name!==current&&!reduce.matches&&!$('reduce').checked
  const previous=current&&$(current)
- for(const el of [previous,veil.firstElementChild])el?.getAnimations().forEach(a=>a.cancel())
+ for(const el of [previous,...veil.children])el?.getAnimations().forEach(a=>a.cancel())
  veil.style.visibility='hidden'
  for(const a of document.querySelectorAll('nav a')){
   if(a.hash==='#'+name)a.setAttribute('aria-current','page')
@@ -62,6 +69,14 @@ async function switchMode(){
  if(animate){
   const dir=routes.indexOf(name)>routes.indexOf(current)?1:-1
   veil.style.visibility='visible'
+  for(const {ring,angle} of petals){
+   const turn='rotate('+angle+'deg) '
+   ring.animate([
+    {opacity:0,transform:turn+'translateX(120%) translateZ(90px)'},
+    {opacity:.46,transform:turn+'translateX(50%)',offset:.42},
+    {opacity:0,transform:turn+'translateX(19.1%) translateZ(-340px)'}
+   ],{duration,easing:'cubic-bezier(.36,0,.26,1)'})
+  }
   const bloom=veil.firstElementChild.animate([
    {opacity:0,transform:'translateZ(-500px) rotateX(50deg) scale(.382)'},
    {opacity:.32,transform:'rotateX(18deg) rotate('+dir*30+'deg)',offset:.42},
@@ -170,14 +185,14 @@ function renderChat(){
  controls()
 }
 let ticket=0
-async function selectChat(id){
+async function selectChat(id,initialRestore=false){
  const stamp=++ticket
  loading=true;controls()
  try{
   const job=id?(demo?jobs.find(j=>j.id===id):await api('job/'+id)):null
   if(stamp!==ticket)return
   if(id&&(!job?.id||job.kind!=='Ask'))throw Error('Conversation unavailable.')
-  saveDraft()
+  if(!initialRestore)saveDraft()
   selected=job
   if(!demo)remember('chat',id||null)
   restoreDraft();renderChat()
@@ -349,7 +364,7 @@ async function refresh(){
   if(initial){
    initial=false
    const last=read('chat'),saved=read('team')
-   if(!selected&&!ticket&&!submitting&&jobs.some(j=>j.id===last&&j.kind==='Ask'))await selectChat(last)
+   if(!selected&&!ticket&&!submitting&&jobs.some(j=>j.id===last&&j.kind==='Ask'))await selectChat(last,true)
    if(Array.isArray(saved)&&!dispatching){
     for(const [i,m] of team.entries()){
      if(jobs.some(j=>j.id===saved[i]&&j.agent===m.agent&&j.kind==='Ask'))showAgent(m,await api('job/'+saved[i]))
@@ -383,4 +398,4 @@ if(demo){
  $('goal').value='Plan a simple offline notes app.'
  $('goal').readOnly=true
  available=true;controls()
-}else{restoreDraft();refresh()}
+}else{if(!read('chat'))restoreDraft();refresh()}

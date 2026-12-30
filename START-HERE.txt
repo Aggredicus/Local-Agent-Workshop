@@ -1,4 +1,4 @@
-LOCAL AGENT WORKSHOP    0.5.0-rc.3    Windows release candidate
+LOCAL AGENT WORKSHOP    0.5.0-rc.4    Windows release candidate
 
 Start here
 
@@ -9,8 +9,11 @@ Start here
    open Models in Workshop and choose a small download such as Llama 3.2 3B.
 4. Double-click Local Agent Workshop.cmd. The ZIP includes the Studio build.
    Use Chrome only. No npm install is needed for this Windows package.
-5. Try Ask, then use the follow-up box on the result. Use the question
-   mark in the header for shortcuts and the active worker process ID.
+5. Type in Chat and press Enter. Shift+Enter inserts a line. Use the menu
+   for tasks, repository work, models and compact chat. Computer opens the
+   separate Windows bar. Review every step before applying it.
+6. If the primary worker is running, node launch.mjs --side-by-side opens
+   this release on port 17464 with separate history and no overnight delivery.
 
 Before upgrading
 

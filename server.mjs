@@ -18,13 +18,15 @@ import {join} from 'node:path'
 import os from 'node:os'
 const version=JSON.parse(readFileSync(new URL('package.json',import.meta.url),'utf8')).version
 const server=http.createServer()
-if(process.argv.length>2&&(process.argv.length!==3||!['--preview','--package-smoke'].includes(process.argv[2])))throw Error('Unknown worker mode.')
+if(process.argv.length>2&&(process.argv.length!==3||!['--preview','--package-smoke','--side-by-side'].includes(process.argv[2])))throw Error('Unknown worker mode.')
 const preview=process.argv[2]==='--preview'?await (await import('./preview.mjs')).reserve(server).catch(e=>{
  const error=e.code==='EADDRINUSE'?'Preview port already in use. No worker started.':e.message
  if(process.send)process.send({error},()=>process.exit(1))
  else{console.error(error);process.exit(1)}
  return new Promise(()=>{})
 }):null
+const separate=process.argv[2]==='--side-by-side'
+if(separate)process.env.LOCALAPPDATA=join(process.env.LOCALAPPDATA,'LAW-Workspaces')
 const root=join(process.env.LOCALAPPDATA,'ForgeDesk')
 mkdirSync(root,{recursive:true})
 const db=new DatabaseSync(join(root,'jobs.sqlite'))
@@ -45,7 +47,7 @@ function event(id,kind,data){
 db.exec('CREATE TABLE IF NOT EXISTS public_repos(repo TEXT PRIMARY KEY COLLATE NOCASE)')
 for(const {repo} of sql('SELECT repo FROM public_repos').all())if(validRepo(repo))trustPublic(repo)
 const smoke=process.argv.includes('--package-smoke')&&!!process.send
-const port=smoke?0:17461
+const port=smoke?0:separate?17464:17461
 let host=preview?.host||'127.0.0.1:'+port
 const ollama=smoke?'http://127.0.0.1:1/api/':'http://127.0.0.1:11434/api/'
 db.exec('CREATE TABLE IF NOT EXISTS defaults(role TEXT PRIMARY KEY, model TEXT); CREATE TABLE IF NOT EXISTS offline(repo TEXT,branch TEXT,data TEXT,PRIMARY KEY(repo,branch))')
@@ -342,6 +344,7 @@ async function projects(req,send,q){
    return send({ok:true})
   }
   if(req.url==='/authorize-delivery'){
+   if(separate)return send({error:'Overnight delivery is only available from the primary installation.'},403)
    if(process.platform!=='win32'||!Number.isSafeInteger(q.id)||authorizing)throw Error('Windows confirmation unavailable or already open.')
    const item=sql("SELECT summary,source FROM projects JOIN jobs USING(id) WHERE id=? AND status='Planned'").get(q.id)
    if(!item)throw Error('Only backlog items may be authorized.')
