@@ -185,7 +185,62 @@ $('chatCancel').onclick=async()=>{
  finally{$('chatCancel').disabled=false}
 }
 
+let listening
+function silence(message='Dictation cancelled.'){
+ if(!listening)return
+ const {recognizer,button,timer}=listening
+ listening=null
+ clearTimeout(timer)
+ button.textContent='Dictate locally'
+ button.nextElementSibling.textContent=message
+ recognizer?.abort()
+}
+for(const button of document.querySelectorAll('[data-voice]'))button.onclick=async()=>{
+ if(listening?.button===button)return silence()
+ silence()
+ const field=$(button.dataset.voice),original=field.value,status=button.nextElementSibling
+ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
+ const local='On-device speech is unavailable. Type here or enable a local language pack in Chrome.'
+ if(!Speech?.available){status.textContent=local;return}
+ const turn=listening={button,timer:setTimeout(()=>silence('Dictation timed out.'),30000)}
+ button.textContent='Cancel dictation'
+ status.textContent='Checking on-device speech…'
+ try{
+  const lang=navigator.language||'en-US'
+  const availability=await Speech.available({langs:[lang],processLocally:true})
+  if(turn!==listening)return
+  if(availability!=='available')return silence(local)
+  const mic=turn.recognizer=new Speech()
+  if(!('processLocally' in mic))return silence(local)
+  mic.processLocally=true
+  if(mic.processLocally!==true)return silence(local)
+  mic.lang=lang
+  mic.continuous=false
+  mic.interimResults=false
+  mic.onresult=e=>{
+   if(turn!==listening)return
+   const result=e.results[e.resultIndex]
+   if(!result?.isFinal)return
+   const sentence=result[0].transcript.trim()
+   if(!sentence||field.value!==original||!field.getClientRects().length||field.disabled||field.readOnly)return silence('Draft changed. Dictation discarded.')
+   const value=original+(original&&!/\s$/.test(original)?' ':'')+sentence
+   if(value.length>field.maxLength)return silence('Dictation would exceed the draft limit.')
+   silence('Added to your draft. Review before queuing.')
+   field.value=value
+   field.dispatchEvent(new Event('input',{bubbles:true}))
+   field.focus()
+  }
+  mic.onerror=()=>{if(turn===listening)silence('Speech unavailable. Check microphone access or use text.')}
+  mic.onend=()=>{if(turn===listening)silence('No speech captured.')}
+  status.textContent='Listening locally…'
+  mic.start()
+ }catch{if(turn===listening)silence(local)}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)silence()})
+window.addEventListener('pagehide',()=>silence())
+document.addEventListener('submit',()=>silence(),true)
 function navigate(){
+ silence()
  if(location.hash==='#main'){$('main').focus();return}
  drawer(false)
  const key=location.hash.slice(1)
@@ -287,6 +342,7 @@ $('repoModel').onchange=e=>selectModel(e.target.value,'Main')
 $('model').onchange=e=>selectModel(e.target.value)
 function switchAgent(name){
  if(busy||name===agent)return
+ silence()
  draft()
  agent=name
  const model=savedModel(name)
@@ -942,6 +998,7 @@ async function scanBranch(offline,managed=false,pickFolder=false,sample=false,ch
 $('runProject').onclick=()=>submitProject(false)
 $('planTask').onclick=()=>submitProject(true)
 async function submitProject(planned){
+ silence()
  if(!projectIndex||projectBusy)return
  const {repo,branch,base}=projectIndex
  const prompt=$('objective').value.trim(),profile=$('profile').value

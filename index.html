@@ -40,6 +40,7 @@
 <div class="line"><nav id="modes" aria-label="Task type"></nav><select id="model" aria-label="Local model"><option value="auto">Auto · task routing</option></select></div>
 <label for="prompt" id="hint"></label>
 <textarea id="prompt" maxlength="5000" required aria-label="Task instructions" spellcheck="true"></textarea>
+<div class="line"><button type="button" data-voice="prompt">Dictate locally</button><small role="status">Freefall · review the text before queuing</small></div>
 <div class="line"><button type="button" id="options" aria-controls="additional" aria-expanded="false" data-icon="sliders">Options</button><small id="count"></small><span class="grow"></span><kbd>Ctrl Enter</kbd><button class="primary" id="go" disabled data-icon="send">Queue task</button></div>
 <div id="additional" hidden><div class="line"><label>Run at · local time<input id="due" type="datetime-local"></label><label class="standardOnly">Look up an npm package<input id="pkg" placeholder="e.g. three" maxlength="150"></label></div><p class="standardOnly">Leave the time blank to run now. Only the package name goes to npm.</p></div>
 <div id="error" role="alert"></div>
@@ -151,6 +152,7 @@
 <button id="resumeLaw" hidden>Load committed handoff</button>
 <label for="objective">What should change? Include file names and how to verify the result.</label>
 <textarea id="objective" maxlength="5000" placeholder="Describe the change or paste a handoff…"></textarea>
+<div class="line"><button type="button" data-voice="objective">Dictate locally</button><small role="status">Freefall · add a sentence to this draft</small></div>
 <button id="queueEdit" hidden class="primary" disabled>Queue single-file patch</button>
 <div id="scopePanel" hidden>
 <h3>Edit scope</h3><p id="fileSummary" aria-live="polite"></p>
