@@ -37,9 +37,11 @@ if(freefall){
    status.textContent=action==='test'?'Checking the sandbox and running the offline suite…':'Checking Docker…'
    try{
     const result=await api('sandbox',{action,size})
-    const report=result.running.map(r=>r.size+' GB · '+(r.healthy?'healthy':'check required')+' · '+(r.revision||'unknown build'))
-    const summary=action==='test'?'LAW tests passed at '+result.selected+' GB. ':action==='stop'?'Stopped '+result.selected+' GB. ':''
-    status.textContent=summary+(report.join(' / ')||'No active LAW sandboxes.')+' · Docker total '+(result.total/1e9).toFixed(1)+' GB'
+    const checkout=result.checkout
+    const report=result.running.map(r=>r.size+' GB · '+(r.healthy?'healthy':'check required')+' · '+(r.revision?.slice(0,10)||'unknown build')+' · '+(r.current?'current':'not verified for checkout'))
+    const summary=action==='test'?'LAW tests passed at '+result.selected+' GB · verified '+result.receipt.revision.slice(0,10)+'. ':action==='stop'?'Stopped '+result.selected+' GB. ':''
+    const source=checkout?.revision?'Checkout '+checkout.revision.slice(0,10)+(checkout.clean?' · clean':' · tracked changes; commit before testing'):'Git checkout unavailable; tests are blocked'
+    status.textContent=summary+source+' / '+(report.join(' / ')||'No active LAW sandboxes.')+' · Docker total '+(result.total/1e9).toFixed(1)+' GB'
     if(result.selected)$('sizeGB').value=String(result.selected)
    }catch(e){status.textContent=e.message}
    finally{for(const el of controls)el.disabled=false;$('sizeGB').onchange()}
@@ -1314,3 +1316,4 @@ $('publishGit').onclick=async()=>{
 }
 
 navigate()
+

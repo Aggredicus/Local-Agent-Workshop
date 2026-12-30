@@ -117,7 +117,7 @@
 <div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
 <section class="panel" id="sandbox" hidden>
 <div class="line"><h2>Freefall · LAW test sandbox</h2><button id="inspectBox">Check status</button></div>
-<p>Test the cached LAW build without network access. Auto reuses a healthy sandbox or starts at 2 GB. Model memory stays on the PC.</p>
+<p>Test a clean, committed LAW checkout without network access. Auto reuses the smallest healthy sandbox on that revision or starts at 2 GB. Stale builds need a rebuild. Model memory stays on the PC.</p>
 <div class="line">
 <label>Memory limit<select id="sizeGB"><option value="auto">Auto</option><option value="2">2 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label>
 <button id="startBox">Start</button><button class="primary" id="testBox">Run LAW tests</button><button id="stopBox" disabled>Stop</button></div>
@@ -245,3 +245,4 @@
 <p><kbd>Ctrl K</kbd> Open composer &nbsp; <kbd>Ctrl Enter</kbd> Queue draft</p><p><kbd>/</kbd> Search history &nbsp; <kbd>Esc</kbd> Close drawer</p>
 </form></dialog><div id="toast" role="status" hidden></div>
 <script src="/icons.js"></script><script type="module" src="/app.js"></script></body></html>
+
