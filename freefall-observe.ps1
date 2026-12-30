@@ -82,7 +82,10 @@ function Get-FixtureControls($Root, [int]$ExpectedPid) {
         if ([string]::IsNullOrEmpty($p.Name) -or -not $known.ContainsKey($p.Name)) { continue }
         $spec = $known[$p.Name]
         # Do not read arbitrary text or values. Only the three known synthetic controls.
-        if ($p.ControlType.ProgrammaticName -cne $spec.type -or $seen.ContainsKey($spec.id)) { throw 'Fixture accessibility control mismatch.' }
+        Write-Phase ('known-control-' + $spec.id + '-' + $p.ControlType.ProgrammaticName)
+        # Some providers expose auxiliary descendants with the same accessible name. Only the exact expected name + role qualifies.
+        if ($p.ControlType.ProgrammaticName -cne $spec.type) { continue }
+        if ($seen.ContainsKey($spec.id)) { throw 'Duplicate exact fixture control identity.' }
         $seen[$spec.id] = [ordered]@{
             id=$spec.id; role=$spec.role; enabled=[bool]$p.IsEnabled
             focused=[bool]$p.HasKeyboardFocus; visible=(-not [bool]$p.IsOffscreen)
