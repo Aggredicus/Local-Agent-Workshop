@@ -324,3 +324,17 @@ html:not([data-preview]) .previewOnly,[data-preview] .standardOnly{display:none!
 #agents [aria-pressed=true],#parallel[aria-pressed=true]{border-color:var(--accent);color:var(--accent);background:#17312e}
 .agentBar .line{margin:10px 0 6px;justify-content:flex-start}
 #parallel{font-size:13px;min-height:32px}
+
+/* Keep the same editor and its keyboard shortcuts inside the workspace. */
+.studio.embedded{--bg:var(--night);--surface:var(--panel);--control:var(--raised);--accent:var(--iris);background:var(--night)}
+.embedded .bar{display:none}
+.embedded main{padding-top:12px;max-width:1540px}
+.embedded .panel{border-radius:var(--radius);box-shadow:none}
+.embedded .primary{color:var(--night);border-radius:22px}
+.embedded #view{background:radial-gradient(ellipse at 50% 43%,#32344a,#191b29 75%,#12131b)}
+.embedded #tip,.embedded #badge{background:var(--panel);color:var(--ink)}
+.embedded button:not(.primary){background:var(--panel);border-color:var(--line)}
+.embedded button:hover:not(:disabled){color:var(--iris);border-color:var(--iris)}
+.embedded button.primary:hover:not(:disabled){color:var(--night);background:#d0c5ff}
+.embedded #name{font-size:24px}
+.embedded #viewport{top:0}

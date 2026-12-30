@@ -1,3 +1,4 @@
+if(window.self!==window.top)document.body.classList.add('embedded')
 const browserDemo=document.documentElement.hasAttribute('data-browser-demo')
 import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'

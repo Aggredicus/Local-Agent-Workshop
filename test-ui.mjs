@@ -15,7 +15,7 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 const base='http://127.0.0.1:17590'
 mkdirSync(join(root,'rc'))
-for(const p of ['operator.mjs','evidence.mjs','trials.mjs','phone.mjs','phone.html','phone.css','phone.js','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
+for(const p of ['operator.mjs','evidence.mjs','trials.mjs','phone.mjs','phone.html','phone.css','phone.js','scope.mjs','delivery.mjs','regressions.json','update.mjs','continuity.mjs','project.mjs','awake.ps1','package.json','app.js','index.html','studio.html','studio.js','router.mjs','repository.mjs','tokens.css','modes.js','modes.html','modes.css','bloom.svg','orbit.svg','workshop.css','mark.svg','icons.js'])copyFileSync(p,join(root,'rc',p))
 writeFileSync(join(root,'rc/server.mjs'),readFileSync('server.mjs','utf8').replaceAll('17461','17590').replaceAll('11434','17591').replaceAll('os.freemem()','96*2**30'))
 const names=['qwen3-coder:30b','gemma4:12b','llama3.2:3b','devstral:24b','qwen2.5-coder:7b','gpt-oss:20b']
 let offline=false
@@ -56,7 +56,7 @@ try{
  p.on('console',m=>{if(m.type()==='error'){console.log(m.text().slice(0,200));errors.push(m.text().slice(0,140))}})
  const api=async(path,data)=>(await fetch(base+'/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{})})).json()
  for(const [kind,prompt] of [['Plan','Build a keyboard-friendly map editor'],['Review','Check the retry handler for race conditions'],['Patch','Keep the search query when switching tabs'],['Ask','How should a worker recover after a restart?']])await api('queue',{prompt,kind,due:Date.now(),model:'auto'})
- await p.goto(base)
+ await p.goto(base+'/#workspace')
  await p.waitForSelector('#jobs button')
  await p.waitForFunction(()=>document.querySelectorAll('#jobs button[data-state=Done]').length===4)
  const regression=async()=>{
@@ -301,6 +301,26 @@ try{
  await p.click('#inspector summary')
 
  await p.setViewportSize({width:390,height:844});await p.evaluate(()=>scrollTo(0,0));await p.waitForTimeout(3100);await shot('studio-mobile')
+ offline=false
+ await p.setViewportSize({width:1366,height:850})
+ await p.goto(base)
+ await p.waitForSelector('#send:enabled')
+ await p.fill('#message','Review my code')
+ await p.press('#message','Enter')
+ await p.waitForSelector('#log code')
+ assert.equal(await p.locator('#log img').count(),0)
+ await p.fill('#message','Check parent context')
+ await p.press('#message','Enter')
+ await p.waitForSelector('#log article:nth-child(2) code')
+ await p.locator('nav a[href="#swarm"]').click()
+ await p.fill('#goal','Inspect a change')
+ await p.click('#run')
+ await p.waitForSelector('#collect')
+ assert.equal(await p.locator('#team small').allTextContents().then(v=>v.join()),'Done,Done,Done')
+ await p.click('#collect');await p.waitForSelector('#message')
+ assert.match(await p.inputValue('#message'),/Builder/)
+ await p.locator('nav a[href="#studio"]').click()
+ await p.frameLocator('iframe').locator('canvas').waitFor()
  const isolated=await browser.newPage()
  isolated.on('pageerror',e=>errors.push(e.message))
  await isolated.addInitScript(()=>{
@@ -308,7 +328,7 @@ try{
   localStorage.setItem('lawDraft','{"prompt":{},"mode":[]}')
   Storage.prototype.setItem=Storage.prototype.removeItem=()=>{throw new Error('Storage blocked')}
  })
- await isolated.goto(base)
+ await isolated.goto(base+'/#workspace')
  await isolated.waitForSelector('#agents button')
  assert.equal(await isolated.inputValue('#prompt'),'')
  await isolated.fill('#prompt','Temporary main draft')

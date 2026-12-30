@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workshop · Local Agent Workshop</title>
+<link rel="icon" href="./bloom.svg">
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./modes.css">
+<script defer src="./modes.js"></script>
+</head>
+<body>
+<header>
+ <a class="brand" href="#chat"><img src="./bloom.svg" alt="" width="36" height="36">Workshop</a>
+ <nav aria-label="Workspaces">
+  <a href="#chat" data-i="chat">Chat</a>
+  <a href="#studio" data-i="studio">3D Studio</a>
+  <a href="#computer" data-i="computer">Computer</a>
+  <a href="#swarm" data-i="swarm">Swarm</a>
+ </nav>
+ <div class="utility"><span id="connection" role="status">Connecting</span>
+ <button data-i="menu" id="more" aria-label="Workshop menu" aria-haspopup="dialog"></button></div>
+</header>
+<main>
+<section id="chat" aria-label="Chat">
+ <div id="welcome"><img class="orbit" src="./orbit.svg" alt="" width="252" height="216">
+ <h1>What shall we build?</h1></div>
+ <div id="log" role="log" aria-label="Conversation" tabindex="0" hidden></div>
+ <form id="compose">
+  <textarea rows="2" id="message" aria-label="Message" placeholder="Ask anything…" maxlength="5000" required></textarea>
+  <div class="row">
+   <select id="model" aria-label="Chat model"><option value="auto">Auto select</option></select>
+   <button id="send" class="primary" aria-label="Send message" data-i="up" disabled></button>
+   <button type="button" id="stop" hidden>Stop</button>
+  </div>
+ </form>
+ <div class="starters">
+  <button data-i="list" data-example="Plan a simple offline notes app. What should I build first?">Plan a project</button>
+  <button data-i="code" data-example="Write a JavaScript function to remove duplicate tags.">Write code</button>
+  <button data-i="branch" data-example="Review this change for edge cases: const limit = input || 10">Review a change</button>
+ </div>
+ <div class="tools"><button data-i="clock" id="history">History</button><button data-i="plus" id="fresh">New chat</button></div>
+ <p class="demo note">Sample replies · Choose a prompt to try the flow.</p>
+ <p class="local note" id="reason"></p>
+</section>
+<section hidden id="studio" aria-label="3D Studio">
+ <iframe title="3D scene editor" allow="fullscreen"></iframe>
+</section>
+<section hidden id="computer" aria-labelledby="control-title">
+ <div class="seal" data-i="computer"></div>
+ <h1 id="control-title">Control your computer</h1>
+ <p class="local">Freefall works in one window at a time. You review each step.</p>
+ <p class="demo">Browser simulation · Only the sample document can change.</p>
+ <div class="card local">
+  <ol><li>Choose a window</li><li>Describe a task</li><li>Review the action</li></ol>
+  <button class="primary" id="launch">Open Freefall</button>
+  <p id="native" role="status">Windows preview · Stop releases the selected window.</p>
+ </div>
+ <div class="card demo">
+  <div class="row"><strong>Sample document</strong><span id="paper">Untitled</span></div>
+  <form id="practice">
+   <label for="title">New document title</label>
+   <div class="row"><input id="title" value="Field notes" maxlength="80" required><button class="primary">Plan</button></div>
+  </form>
+  <div id="proposal" hidden><p id="action"></p><button class="primary" id="apply">Apply</button> <button id="decline">Decline</button></div>
+  <p role="status" id="receipt"></p>
+ </div>
+ <div class="demo tools"><a href="./freefall-demo/index.html">Full Freefall demo</a><a href="./freefall-demo/freefall-desktop.zip" download>Windows preview ↓</a><a href="./freefall-demo/freefall-desktop.zip.sha256">SHA-256</a></div>
+</section>
+<section hidden id="swarm" aria-labelledby="swarm-title">
+ <h1 id="swarm-title">Run a swarm</h1>
+ <p>One brief, three perspectives. Review the replies together.</p>
+ <form id="brief">
+  <textarea id="goal" required maxlength="4400" rows="3" aria-label="Team brief" placeholder="Describe a task for the team…"></textarea>
+  <div id="team"></div>
+  <div class="row local"><select id="teamModel" aria-label="Team model"></select><label><input type="checkbox" id="parallel"> Allow two at once</label></div>
+  <p class="note" id="schedule"></p>
+  <button class="primary" id="run" disabled>Run swarm</button>
+  <button id="cancelTeam" type="button" hidden>Stop swarm</button>
+ </form>
+ <button id="collect" hidden>Bring replies to chat</button>
+</section>
+</main>
+<div class="veil" aria-hidden="true"><img src="./bloom.svg" alt=""></div>
+<div id="error" role="alert" hidden><span></span><button aria-label="Dismiss" data-i="x"></button></div>
+<dialog id="drawer" aria-labelledby="heading">
+ <div class="row"><h2 id="heading">Workshop</h2><button aria-label="Close" data-i="x"></button></div>
+ <div id="recent"></div>
+ <div id="links">
+  <div class="local">
+   <a href="/#workspace" data-i="list">Tasks and projects</a><a href="/#repository" data-i="branch">Repository</a>
+   <a href="/#models" data-i="menu">Models and setup</a><a href="/#chat" data-i="chat">Compact chat</a>
+  </div>
+  <div class="demo">
+   <a href="./studio-demo/index.html" data-i="studio">Open Studio demo</a>
+   <a href="./freefall-demo/index.html" data-i="computer">Freefall demo and download</a>
+   <a href="https://github.com/Aggredicus/Local-Agent-Workshop/releases" data-i="download">Windows releases</a>
+  </div>
+  <label><input id="reduce" type="checkbox"> Reduce motion</label>
+  <a href="https://github.com/Aggredicus/Local-Agent-Workshop" data-i="code">Source and setup</a>
+ </div>
+</dialog>
+</body></html>

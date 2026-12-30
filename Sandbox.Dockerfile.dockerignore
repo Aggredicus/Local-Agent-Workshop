@@ -4,6 +4,9 @@
 !package-lock.json
 !regressions.json
 !app.js
+!modes.html
+!modes.js
+!modes.css
 !icons.js
 !studio.js
 !phone.js

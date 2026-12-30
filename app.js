@@ -263,6 +263,7 @@ $('chatCancel').onclick=async()=>{
 }
 
 function navigate(){
+ if(!previewMode&&!location.hash){location.replace('/modes.html');return}
  if(location.hash==='#main'){$('main').focus();return}
  drawer(false)
  const key=location.hash.slice(1)

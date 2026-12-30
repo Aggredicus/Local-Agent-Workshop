@@ -589,10 +589,31 @@ async function reconcileReviews(){
  }
 }
 let recovery,stopping=false
+// Only start the fixed, reviewed Windows companion. Its UI owns all targeting,
+// observation and approval. No browser input is forwarded to the native process.
+let desktop='idle'
+const nativeAvailable=process.platform==='win32'&&!preview&&!smoke
+function launchDesktop(){
+ if(desktop==='open'||desktop==='starting')return
+ desktop='starting'
+ const cwd=fileURLToPath(new URL('.',import.meta.url))
+ const options={cwd,env:childEnv(),windowsHide:true,stdio:'ignore'}
+ const check=spawn(process.execPath,['freefall-prepare.mjs','--check'],options)
+ check.once('error',()=>{desktop='failed'})
+ check.once('exit',code=>{
+  if(code!==0){desktop='failed';return}
+  const shell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
+  const bar=spawn(shell,['-NoProfile','-STA','-File',join(cwd,'freefall-desktop.ps1')],options)
+  bar.once('error',()=>{desktop='failed'})
+  bar.once('spawn',()=>{desktop='open'})
+  bar.once('exit',status=>{desktop=status===0?'closed':'failed'})
+ })
+}
 server.on('request',async(req,res)=>{
+ const canvas=req.url==='/canvas.html'
  const send=(data,status=200,type='application/json')=>{
-  res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff',
-   'Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','X-Frame-Options':'DENY'})
+  res.writeHead(status,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors "+(canvas?"'self'":"'none'")+"; base-uri 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff',
+   'Referrer-Policy':'no-referrer','Permissions-Policy':'camera=(), microphone=(), geolocation=()','X-Frame-Options':canvas?'SAMEORIGIN':'DENY'})
   res.end(type==='application/json'?JSON.stringify(data):data)
  }
  try{
@@ -600,11 +621,15 @@ server.on('request',async(req,res)=>{
   if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,freefall,owner:preview.owner,session:preview.session}:{})})
   await recovery
   if(stopping)return send({error:'Preview closing.'},503)
+  if(req.method==='GET'&&['/modes.html','/modes.js','/modes.css','/tokens.css','/bloom.svg','/orbit.svg'].includes(req.url)){
+   const mime={html:'text/html',js:'text/javascript',css:'text/css',svg:'image/svg+xml'}
+   return send(readFileSync(new URL(req.url.slice(1),import.meta.url)),200,mime[req.url.split('.').at(-1)])
+  }
   if(req.method==='GET'&&['/workshop.css','/mark.svg','/favicon.ico'].includes(req.url)){
    const css=req.url==='/workshop.css'
    return send(readFileSync(new URL(css?'workshop.css':'mark.svg',import.meta.url)),200,css?'text/css':'image/svg+xml')
   }
-  if(req.method==='GET'&&['/','/studio.html'].includes(req.url)){
+  if(req.method==='GET'&&['/','/studio.html','/canvas.html'].includes(req.url)){
    const html=readFileSync(new URL(req.url==='/'?'index.html':'studio.html',import.meta.url),'utf8')
    if(freefall)return send(html.replaceAll('Local Agent Workshop','LAW Freefall').replace('<html lang="en">','<html lang="en" data-preview data-freefall>').replace('setup standardOnly','setup').replace('startPaths standardOnly','startPaths'),200,'text/html')
    return send(preview?html.replaceAll('Local Agent Workshop','LAW Preview').replace('<html lang="en">','<html lang="en" data-preview>'):html,200,'text/html')
@@ -631,7 +656,7 @@ server.on('request',async(req,res)=>{
      for(const row of board)Object.assign(row,history.get(row.id))
     }
     const technique=activeRules(db)
-    return send({agents,parallel,scheduler:scheduler(),streams,preview:!!preview,reviewing,revision,technique:technique.keys.length?technique.seq:0,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog:preview?[]:catalog,pull,sizes:inventory.map(m=>m.size),live:streams[0]||null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,agent,kind,model,substr(prompt,1,80) title,due,status FROM tasks ORDER BY id DESC').all()})
+    return send({desktop:nativeAvailable?desktop:'unavailable',agents,parallel,scheduler:scheduler(),streams,preview:!!preview,reviewing,revision,technique:technique.keys.length?technique.seq:0,paused:paused(),board,approved:sql('SELECT repo FROM public_repos ORDER BY repo').all().map(x=>x.repo),preferences:preferences(),details:inventory.map(m=>[m.details?.parameter_size,m.details?.quantization_level].filter(Boolean).join(" · ")),power,version,pid:process.pid,ollamaOnline,batch:downloads(),catalog:preview?[]:catalog,pull,sizes:inventory.map(m=>m.size),live:streams[0]||null,available,free:Math.round(os.freemem()/2**30),jobs:same?undefined:sql('SELECT id,agent,kind,model,substr(prompt,1,80) title,due,status FROM tasks ORDER BY id DESC').all()})
   }
   if(req.method==='GET'&&/^\/job\/\d+$/.test(req.url)){
    const row=sql('SELECT * FROM tasks WHERE id=?').get(Number(req.url.slice(5)))||{}
@@ -671,6 +696,12 @@ server.on('request',async(req,res)=>{
   let input
   try{input=JSON.parse(body)}catch{return send({error:'Expected valid JSON.'},400)}
   if(!input||typeof input!=='object'||Array.isArray(input))return send({error:'Expected a JSON object.'},400)
+  if(req.url==='/freefall-open'){
+   if(!nativeAvailable||req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']!=='same-origin'||Object.keys(input).length)
+    return send({error:'Open Freefall from an installed Windows copy of Workshop.'},403)
+   launchDesktop()
+   return send({message:'Opening the native Freefall bar…'})
+  }
   const {id,kind,model,prompt,pkg='',due}=input
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(preview){
