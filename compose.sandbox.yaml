@@ -6,8 +6,10 @@ services:
     read_only: true
     init: true
     user: "1000:1000"
-    mem_limit: 64000000000
-    memswap_limit: 64000000000
+    mem_limit: ${LAW_BYTES:?Use the sandbox launcher}
+    memswap_limit: ${LAW_BYTES:?Use the sandbox launcher}
+    environment:
+      LAW_BYTES: "${LAW_BYTES}"
     cpus: 6
     pids_limit: 512
     cap_drop: [ALL]
