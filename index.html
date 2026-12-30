@@ -2,13 +2,13 @@
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Local Agent Workshop</title>
-<link rel="stylesheet" href="/workshop.css"><link rel="icon" href="/mark.svg">
+<link rel="stylesheet" href="/workshop.css"><link rel="stylesheet" href="/tokens.css"><link rel="icon" href="/bloom.svg">
 </head><body>
 <a href="#main" class="skip">Skip to content</a>
 <header class="bar">
-<a class="brand" href="/modes.html"><img width="35" height="35" alt="" src="/mark.svg">Local Agent Workshop</a>
-<nav aria-label="Workbench" id="tabs">
-<a data-icon="layout" href="#workspace">Workspace</a><a data-icon="branch" href="#repository">Repository</a><a data-icon="cube" href="/studio.html">3D Studio</a><a data-icon="stack" href="#models">Models</a>
+<a class="brand" href="/modes.html#chat"><img width="36" height="36" alt="" src="/bloom.svg">Workshop</a>
+<nav aria-label="Workspaces" class="switcher">
+<a data-icon="chat" href="/modes.html#chat">Chat</a><a data-icon="cube" href="/modes.html#studio">3D Studio</a><a data-icon="computer" href="/modes.html#computer">Computer</a><a data-icon="swarm" href="/modes.html#swarm">Swarm</a>
 </nav>
 <div class="utility"><span id="health">Connecting</span><button id="help" aria-label="Help and keyboard shortcuts" data-icon="help"></button></div>
 </header>
@@ -24,6 +24,7 @@
 </aside>
 <button id="shade" aria-label="Close history drawer" hidden></button>
 <main id="main" tabindex="-1">
+<nav aria-label="Tools" id="tabs"><a data-icon="layout" href="#workspace">Tasks</a><a data-icon="branch" href="#repository">Repository</a><a data-icon="stack" href="#models">Models</a></nav>
 <div class="line subbar"><button class="mobile" id="openRail" data-icon="menu">History</button><span id="activity">Checking worker…</span><button id="popChat" data-icon="send" title="Open compact chat in a separate window" aria-label="Compact chat (opens a new window)">Compact chat</button><button id="pause" hidden title="The current task continues. Pause persists after restart.">Pause queue</button><button id="follow" hidden>View task</button><a id="download" href="#models" hidden></a></div>
 <div id="offline" role="alert" hidden></div>
 <div class="page" id="workspace">
@@ -211,7 +212,7 @@
 </main></div>
 <main id="compact" aria-label="Compact chat" hidden>
 <header>
-<div class="line"><h1><img src="/mark.svg" alt="" width="25" height="25"><span class="standardOnly">Local chat</span><span class="previewOnly">Preview chat</span></h1>
+<div class="line"><h1><img src="/bloom.svg" alt="" width="25" height="25"><span class="standardOnly">Local chat</span><span class="previewOnly">Preview chat</span></h1>
 <a id="expandChat" href="#workspace">Full view</a><button id="freshChat" data-icon="plus">New</button></div>
 <div id="chatHealth" role="status">Connecting to worker…</div>
 <select id="chatHistory" aria-label="Resume conversation"><option value="">New conversation</option></select>

@@ -3,7 +3,7 @@ setlocal
 set "dest=%LOCALAPPDATA%\FreefallDesktop"
 echo Freefall Desktop experimental preview
 echo This installs for your Windows account only. No elevation, service, startup entry, or downloads.
-echo The native app can request actions in a window you explicitly select.
+echo Freefall matches open apps locally. You review each action.
 echo Close any running Freefall bar before installation.
 node "%~dp0freefall-prepare.mjs" --check
 if errorlevel 1 (

@@ -129,14 +129,14 @@ function priorTurns(id,preview=false){
  const context=[]
  let budget=9000
  while(context.length<(preview?4:8)&&budget>150){
-  const prior=sql("SELECT jobs.id,prompt,result,summary FROM replies JOIN tasks jobs ON jobs.id=replies.parent AND jobs.agent=(SELECT agent FROM tasks WHERE id=replies.id) LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
+  const prior=sql("SELECT jobs.id,jobs.model,jobs.due,prompt,result,summary FROM replies JOIN tasks jobs ON jobs.id=replies.parent AND jobs.agent=(SELECT agent FROM tasks WHERE id=replies.id) LEFT JOIN projects ON projects.id=jobs.id WHERE replies.id=? AND jobs.status='Done'").get(id)
   if(!prior)break
   const excerpt=(text,max)=>text.length<=max?text:text.slice(0,max-18)+' [excerpt]'
   const prompt=excerpt(prior.prompt,Math.min(2200,Math.floor(budget/3)))
   const run=prior.summary&&JSON.parse(prior.summary)
   const evidence=run?.checks?.length?['Project #'+prior.id+' @ '+run.base.slice(0,12),run.profile,...run.checks].join(' · ')+'\n':''
   const answer=excerpt(evidence+prior.result,budget-prompt.length)
-  if(preview)context.unshift({id:prior.id,prompt,answer})
+  if(preview)context.unshift({id:prior.id,model:prior.model,due:prior.due,prompt,answer})
   else context.unshift({role:'user',content:prompt},{role:'assistant',content:answer})
   budget-=prompt.length+answer.length
   id=prior.id
@@ -606,10 +606,21 @@ function launchDesktop(){
  check.once('exit',code=>{
   if(code!==0){desktop='failed';return}
   const shell=join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
-  const bar=spawn(shell,['-NoProfile','-STA','-File',join(cwd,'freefall-desktop.ps1')],options)
-  bar.once('error',()=>{desktop='failed'})
-  bar.once('spawn',()=>{desktop='open'})
-  bar.once('exit',status=>{desktop=status===0?'closed':'failed'})
+  // Hide the console only. Hiding the process can suppress its first WinForms window.
+  const bar=spawn(shell,['-NoProfile','-WindowStyle','Hidden','-STA','-File',join(cwd,'freefall-desktop.ps1'),'-NotifyReady'],
+   {...options,windowsHide:false,stdio:['pipe','pipe','pipe']})
+  bar.stdin.end()
+  bar.stderr.resume()
+  let ready=false,notice=''
+  const timeout=setTimeout(()=>{if(!ready)bar.kill()},20000)
+  bar.stdout.setEncoding('utf8').on('data',chunk=>{
+   notice=(notice+chunk).slice(-128)
+   if(notice.trim()==='WORKSHOP_READY'){
+    clearTimeout(timeout);ready=true;desktop='open'
+   }
+  })
+  bar.once('error',()=>{clearTimeout(timeout);desktop='failed'})
+  bar.once('exit',status=>{clearTimeout(timeout);desktop=ready&&status===0?'closed':'failed'})
  })
 }
 server.on('request',async(req,res)=>{
@@ -620,7 +631,9 @@ server.on('request',async(req,res)=>{
   res.end(type==='application/json'?JSON.stringify(data):data)
  }
  try{
-  if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site')return send({},403)
+  // A link can open the empty UI shell. Cross-site requests can never read or write worker data.
+  const landing=req.method==='GET'&&req.url==='/modes.html'&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document'
+  if(req.headers.host!==host||req.headers.origin&&req.headers.origin!=='http://'+host||req.headers['sec-fetch-site']==='cross-site'&&!landing)return send({},403)
   if(req.method==='GET'&&req.url==='/version')return send({app:'Local Agent Workshop',version,pid:process.pid,...(preview?{preview:true,freefall,owner:preview.owner,session:preview.session}:{})})
   await recovery
   if(stopping)return send({error:'Preview closing.'},503)
@@ -737,7 +750,7 @@ server.on('request',async(req,res)=>{
     server.close(()=>{db.close();preview.lock.close();process.exit(0)})
     return
    }
-   if(!(freefall&&req.url==='/project-setup')&&!['/pause','/parallel','/preference','/project-review','/project-feedback','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
+   if(!(freefall&&req.url==='/project-setup')&&!['/pause','/parallel','/preference','/project-review','/project-feedback','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue','/swarm'].includes(req.url)||
       pkg||input.pickFolder&&!freefall||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
     return send({error:'Only local operations are available in preview.'},403)
   }
@@ -809,6 +822,30 @@ server.on('request',async(req,res)=>{
    sql("UPDATE jobs SET status='Cancelled' WHERE id=? AND status IN ('Queued','Running','Planned')").run(id)
    running.get(id)?.controller.abort();wake()
    return send({ok:true})
+  }
+  if(req.url==='/swarm'){
+   const {at,parents}=input
+   const roles=[['Scout','Investigate requirements and risks'],['Builder','Propose an implementation'],['Main','Review the approach and tests']]
+   if(!Number.isSafeInteger(at)||Math.abs(at-Date.now())>60000||!Array.isArray(parents)||parents.length!==3||
+    typeof prompt!=='string'||!prompt.trim()||prompt.length>4400||
+    (model!=='auto'&&!(await installed()).some(m=>m.name===model)))return send({error:'Check the message and model.'},400)
+   const due=Date.now()
+   const prior=roles.map(([agent],i)=>Number.isSafeInteger(parents[i])?
+    sql("SELECT id,status FROM tasks WHERE id=? AND agent=? AND kind='Ask' AND due<=?").get(parents[i],agent,due):null)
+   if(prior.some((p,i)=>parents[i]!==null&&!p))return send({error:'Previous swarm unavailable. Start a new swarm.'},400)
+   db.exec('BEGIN')
+   try{
+    const ids=roles.map(([agent,role],i)=>{
+     const message=role+'. Give a concise, practical answer.\nSent '+new Date(at).toISOString()+'\n\n'+prompt
+     const id=sql("INSERT INTO jobs(kind,model,prompt,pkg,due,status) VALUES('Ask',?,?,'',?,'Queued')").run(model,message,due).lastInsertRowid
+     if(agent!=='Main')sql('INSERT INTO job_agents VALUES(?,?)').run(id,agent)
+     // The scheduler processes each agent in queue order. priorTurns reads only completed replies.
+     if(prior[i]&&['Done','Running','Queued'].includes(prior[i].status))sql('INSERT INTO replies(id,parent) VALUES(?,?)').run(id,prior[i].id)
+     return id
+    })
+    db.exec('COMMIT')
+    return send({ids})
+   }catch(e){db.exec('ROLLBACK');throw e}
   }
   if(req.url!=='/queue'||kind==='Continue'||!Object.hasOwn(modes,kind)||(model!=='auto'&&!(await installed()).some(m=>m.name===model))||typeof prompt!=='string'||!prompt.trim()||prompt.length>(kind==='Scene'?16000:5000)||typeof pkg!=='string'||pkg.length>150||pkg&&!/^(@[a-z0-9_-]+\/)?[a-z0-9][a-z0-9._-]*$/.test(pkg)||!Number.isSafeInteger(due))return send({error:'Check prompt, date and npm package name.'},400)
   const {parent,agent='Main'}=input

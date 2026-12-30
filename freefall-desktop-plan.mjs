@@ -30,6 +30,25 @@ export function validateProposal(p,controls){
  }
  return structuredClone(p)
 }
+// Match locally. Window titles and process names never go to the model.
+// No manual focus or target handoff. Ties need a more specific instruction.
+export function routeWindow({prompt,windows}){
+ if(!safeText(prompt,1800)||!prompt.trim()||!Array.isArray(windows)||
+    windows.some(w=>!safeText(w.title,200)||!safeText(w.app,160)))throw Error('Invalid windows.')
+ const words=s=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]
+ const tokens=new Set(words(prompt))
+ const ignored=new Set('a an the and in to on of for my this your with is set edit change document title open click preview window app'.split(' '))
+ const scored=windows.map(({app,title},index)=>{
+  const names=words(app),terms=new Set(words(title))
+  const exact=names.length>0&&names.every(t=>tokens.has(t))
+  let score=exact?100:0
+  for(const word of terms)if(!ignored.has(word)&&tokens.has(word))score+=Math.min(12,word.length)
+  return {index,score}
+ }).sort((a,b)=>b.score-a.score)
+ if(!scored.length)return {index:-1,reason:'No eligible window. Open or restore the app and try again.'}
+ if(scored.length>1&&scored[0].score===scored[1].score)return {index:-1,reason:'Include the app name or a unique part of its title in your message.'}
+ return {index:scored[0].index}
+}
 async function json(path,body,fetcher){
  const response=await fetcher(base+path,{redirect:'error',signal:AbortSignal.timeout(path==='chat'?75000:10000),
  ...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})})
@@ -56,6 +75,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  try{
   const raw=readFileSync(0,'utf8')
   if(raw.length>48000)throw Error('Desktop request exceeds its limit.')
-  console.log(JSON.stringify(await plan(JSON.parse(raw))))
+  const request=JSON.parse(raw)
+  console.log(JSON.stringify(process.argv[2]==='--route'?routeWindow(request):await plan(request)))
  }catch{console.error('Freefall could not produce a valid local proposal. Check Ollama, available memory and installed models.');process.exitCode=1}
 }

@@ -122,3 +122,22 @@ dialog label{display:block;border-top:1px solid var(--line);border-radius:0}
  .thread #compose{padding:10px}
 }
 @media(max-height:530px){.orbit{display:none}#chat.thread{height:auto}#log{max-height:65dvh}}
+#live{background:var(--iris);color:var(--night);font-weight:650;margin-right:auto}
+#manage{margin-right:auto;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+#model{max-width:calc(100% - 158px)}
+#findChat{padding:10px 12px;border:1px solid var(--line);background:var(--night);width:100%;border-radius:12px;margin:8px 0}
+#recent button{white-space:pre-line;font-weight:400}
+#log small button{display:inline-flex;font-size:12px;min-height:30px;margin-left:6px}
+#latest{background:var(--raised);min-height:30px}
+time{font-variant-numeric:tabular-nums}
+@media(max-width:560px){html[data-demo] #model{display:none}#live{font-size:13px}#model{font-size:13px;max-width:calc(100% - 127px)}#manage{padding:0 6px}}
+#timeline:empty{display:none}
+#timeline,.earlier{display:grid;gap:10px;min-width:0}
+.dispatch{display:flex;align-items:baseline;gap:14px;text-align:left;background:var(--raised);border-radius:16px;padding:14px 18px;overflow-wrap:anywhere;white-space:pre-wrap}
+.dispatch time{color:var(--iris);font-size:13px;white-space:nowrap}
+.earlier summary{padding:12px 18px}
+#brief,.earlier,#timeline,#team{grid-template-columns:minmax(0,1fr)}
+#swarm:has(.dispatch){justify-content:start}
+#swarm:has(.dispatch) h1{font-size:28px}
+#swarm:has(.dispatch) #goal{min-height:68px;height:78px}
+body:has(#swarm:not([hidden])) header{position:sticky;top:0;background:var(--night);z-index:2}

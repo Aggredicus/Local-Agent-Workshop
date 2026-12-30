@@ -1,5 +1,13 @@
 import assert from 'node:assert/strict'
-import {validateProposal,plan} from './freefall-desktop-plan.mjs'
+import {validateProposal,plan,routeWindow} from './freefall-desktop-plan.mjs'
+const windows=[{title:'Draft — Notepad',app:'notepad'},{title:'Sketch — Paint',app:'mspaint'},{title:'Notes — Notepad',app:'notepad'}]
+assert.equal(routeWindow({prompt:'In Paint change zoom',windows}).index,1)
+assert.equal(routeWindow({prompt:'In Notepad edit Draft',windows}).index,0)
+assert.equal(routeWindow({prompt:'In Notepad edit Notes',windows}).index,2)
+assert.equal(routeWindow({prompt:'In Notepad change zoom',windows}).index,-1)
+assert.equal(routeWindow({prompt:'Click Save',windows}).index,-1)
+assert.equal(routeWindow({prompt:'In Paint',windows:[]}).index,-1)
+assert.throws(()=>routeWindow({prompt:'Click',windows:[{app:'Bad',title:'a\nb'}]}))
 const controls=[{id:'c1',name:'Title',role:'Edit',operations:['setValue']},{id:'c2',name:'Preview',role:'Button',operations:['invoke']}]
 const good={operation:'setValue',control:'c1',text:'New draft',reason:'Set title'}
 assert.deepEqual(validateProposal(good,controls),good)

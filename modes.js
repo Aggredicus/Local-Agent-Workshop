@@ -98,12 +98,18 @@ window.addEventListener('hashchange',switchMode)
 switchMode()
 function openDialog(history){
  $('heading').textContent=history?'Chat history':'Workshop'
- $('recent').hidden=!history
+ $('findChat').hidden=$('recent').hidden=!history
+ $('findChat').value=''
  $('links').hidden=history
  $('drawer').showModal()
 }
 $('drawer').querySelector('button').onclick=()=>$('drawer').close()
+for(const link of $('links').querySelectorAll('a'))link.onclick=()=>$('drawer').close()
 $('more').onclick=()=>openDialog(false)
+$('compactWindow').onclick=()=>{
+ $('drawer').close()
+ window.open('/modes.html#chat'+(selected?'-'+selected.id:''),'_blank','popup,noopener,width=420,height=680')
+}
 $('drawer').addEventListener('click',e=>{if(e.target===$('drawer')&&!e.target.matches(':hover'))$('drawer').close()})
 async function api(path,body){
  if(demo)throw Error('Local worker required.')
@@ -151,6 +157,19 @@ function restoreDraft(){
  const draft=!demo&&read(draftKey())
  $('message').value=typeof draft==='string'?draft:''
 }
+const chatLog=$('log')
+function checkScroll(){
+ $('latest').hidden=chatLog.hidden||chatLog.scrollHeight-chatLog.clientHeight-chatLog.scrollTop<70
+}
+chatLog.onscroll=checkScroll
+$('latest').onclick=()=>{chatLog.scrollTop=chatLog.scrollHeight;chatLog.focus();checkScroll()}
+const clock=new Intl.DateTimeFormat(undefined,{hour:'numeric',minute:'2-digit',second:'2-digit'})
+function timeLabel(ms){
+ const date=new Date(ms),el=make('time',clock.format(date))
+ el.dateTime=date.toISOString()
+ el.title=date.toLocaleString()
+ return el
+}
 function renderChat(){
  const log=$('log')
  const follow=log.scrollHeight-log.scrollTop-log.clientHeight<68||log.dataset.id!==String(selected?.id)
@@ -158,6 +177,8 @@ function renderChat(){
  $('welcome').hidden=!!selected
  $('chat').classList.toggle('thread',!!selected)
  log.hidden=!selected
+ $('message').placeholder=selected?'Write a follow-up…':'Ask anything…'
+ $('message').setAttribute('aria-label',selected?'Follow-up message':'Message')
  log.dataset.id=selected?.id
  log.replaceChildren()
  if(selected){
@@ -167,7 +188,14 @@ function renderChat(){
    const question=make('div',t.prompt)
    question.className='question'
    const state=t.status&&t.status!=='Done'?' · '+t.status:''
-   article.append(question,make('small',(demo?'Sample reply':t.model||'Workshop')+state),reply)
+   const meta=make('small',(demo?'Sample reply':t.model||'Workshop')+state)
+   if(t.due)meta.append(' · ',timeLabel(t.due))
+   if(t!==selected&&t.id&&!demo){
+    const branch=make('button','Reply from here')
+    branch.onclick=()=>selectChat(t.id).then(()=>$('message').focus()).catch(warn)
+    meta.append(branch)
+   }
+   article.append(question,meta,reply)
    answer(reply,t.answer||t.result||(busy(t)?'Waiting for a response…':t.status))
    if(t.status==='Failed'||t.status==='Cancelled'){
     const retry=make('button','Edit and retry')
@@ -182,7 +210,7 @@ function renderChat(){
   }
   log.scrollTop=follow?log.scrollHeight:offset
  }
- controls()
+ checkScroll();controls()
 }
 let ticket=0
 async function selectChat(id,initialRestore=false){
@@ -195,14 +223,21 @@ async function selectChat(id,initialRestore=false){
   if(!initialRestore)saveDraft()
   selected=job
   if(!demo)remember('chat',id||null)
+  if(job&&!demo&&job.model&&[...$('model').options].some(o=>o.value===job.model)&&!initialRestore){
+   $('model').value=job.model;remember('model',job.model)
+  }
   restoreDraft();renderChat()
  }finally{if(stamp===ticket){loading=false;controls()}}
 }
 $('fresh').onclick=()=>{if(!submitting)selectChat(null).then(()=>$('message').focus()).catch(warn)}
+$('findChat').oninput=()=>{
+ const term=$('findChat').value.trim().toLowerCase()
+ for(const b of $('recent').children)b.hidden=!b.textContent.toLowerCase().includes(term)
+}
 $('history').onclick=()=>{
  const list=$('recent');list.replaceChildren()
  for(const row of jobs.filter(j=>j.kind==='Ask')){
-  const b=make('button',row.agent+' · '+(row.title||row.prompt).slice(0,80)+' · '+row.status)
+  const b=make('button',(row.title||row.prompt||'Conversation').slice(0,80)+'\n'+[row.agent,row.model,row.status,row.due&&new Date(row.due).toLocaleString()].filter(Boolean).join(' · '))
   b.onclick=()=>{$('drawer').close();selectChat(row.id).catch(warn)}
   list.append(b)
  }
@@ -227,13 +262,13 @@ $('compose').onsubmit=async e=>{
   let job
   if(demo){
    const index=starters.findIndex(b=>b.dataset.example===prompt)
-   const result=examples[index]||'This browser demo uses sample replies. Choose New chat and try a suggested prompt, or use the Windows app with Ollama to answer your own questions.'
-   const context=selected?[...selected.context,{prompt:selected.prompt,answer:selected.result}].slice(-4):[]
+   const result=examples[index]||'This is a sample conversation. Open live chat below to use your installed models. Your message stays in this tab.'
+   const context=selected?[...selected.context,{id:selected.id,model:selected.model,due:selected.due,prompt:selected.prompt,answer:selected.result}].slice(-4):[]
    job={...data,id:jobs.length+1,status:'Done',result,context}
-  }else job={...data,...await api('queue',data),status:'Queued',context:selected?[...(selected.context||[]),{prompt:selected.prompt,answer:selected.result}].slice(-4):[]}
+  }else job={...data,...await api('queue',data),status:'Queued',context:selected?[...(selected.context||[]),{id:selected.id,model:selected.model,due:selected.due,prompt:selected.prompt,answer:selected.result}].slice(-4):[]}
   jobs.unshift(job)
   field.value='';saveDraft();selected=job
-  if(!demo){remember('chat',job.id);revision=''}
+  if(!demo){remember('chat',job.id);revision='';scheduleRefresh(100)}
   renderChat();field.focus()
  }catch(err){warn(err.message+' Check History before retrying.')}
  finally{submitting=false;controls()}
@@ -248,57 +283,95 @@ const roles=[
  ['Builder','Propose an implementation'],
  ['Main','Review the approach and tests']
 ]
-const team=roles.map(([agent,role])=>{
- const el=make('details'),heading=make('summary'),status=make('small','Ready'),reply=make('div')
- heading.append(make('strong',agent),make('span',role),status)
- reply.className='answer';reply.textContent='Waiting for a brief.'
- el.append(heading,reply);$('team').append(el)
- return {el,agent,role,status,reply}
-})
-let dispatching=false
+function agentRows(container){
+ return roles.map(([agent,role])=>{
+  const el=make('details'),heading=make('summary'),status=make('small','Ready'),reply=make('div')
+  heading.append(make('strong',agent),make('span',role),status)
+  reply.className='answer';reply.textContent='Waiting for a message.'
+  el.append(heading,reply);container.append(el)
+  return {el,agent,role,status,reply}
+ })
+}
+let team=agentRows($('team')),rounds=[],dispatching=false
+const members=()=>rounds.flatMap(r=>r.team)
 function showAgent(member,job){
  member.job=job
  member.status.textContent=job.status
  answer(member.reply,job.result||job.status)
+}
+function addRound(text,at){
+ if(rounds.length){
+  const group=make('div')
+  group.className='earlier'
+  for(const m of team){m.el.open=false;group.append(m.el)}
+  $('timeline').append(group)
+  team=agentRows($('team'))
+ }
+ const line=make('div')
+ line.className='dispatch'
+ line.append(timeLabel(at),make('span',text))
+ $('timeline').append(line)
+ rounds.push({team,text,at})
+ $('run').textContent='Send follow-up'
+ $('goal').placeholder='Add context or revise the plan…'
+ $('resetTeam').hidden=false
 }
 function controls(){
  const pending=busy(selected)
  $('send').hidden=!!pending;$('stop').hidden=!pending
  $('send').disabled=!available||$('model').selectedOptions[0]?.disabled||loading||submitting||!!pending||!!selected&&selected.status!=='Done'
  $('fresh').disabled=$('history').disabled=$('message').readOnly=submitting||loading
- const running=team.some(m=>busy(m.job))
- $('run').disabled=!available||$('teamModel').selectedOptions[0]?.disabled||dispatching||running
- $('goal').readOnly=demo||dispatching||running
+ const running=members().some(m=>busy(m.job))
+ $('run').disabled=!available||$('teamModel').selectedOptions[0]?.disabled||dispatching
+ $('resetTeam').disabled=dispatching||running
  $('cancelTeam').hidden=dispatching||!running||demo
  $('collect').hidden=dispatching||running||!team.some(m=>m.job?.status==='Done')
 }
+$('resetTeam').onclick=()=>{
+ rounds=[];$('team').replaceChildren();$('timeline').replaceChildren()
+ team=agentRows($('team'));remember('rounds',[])
+ $('run').textContent='Run swarm';$('resetTeam').hidden=true
+ $('goal').placeholder='Describe a task for the team…'
+ controls();$('goal').focus()
+}
+$('goal').onkeydown=e=>{
+ if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();if(!$('run').disabled)$('brief').requestSubmit()}
+}
+$('goal').oninput=()=>remember('goal',$('goal').value)
 $('brief').onsubmit=async e=>{
  e.preventDefault()
- const goal=$('goal').value.trim(),model=$('teamModel').value
+ const at=Date.now(),goal=$('goal').value.trim(),model=$('teamModel').value
  if(!goal||$('run').disabled)return
- if(!demo)remember('team',[])
- revision=''
+ const parents=team.map(m=>m.job?.id||null)
  dispatching=true
- for(const m of team){m.job=null;m.status.textContent='Waiting';m.reply.textContent='Waiting for assignment.';m.el.open=false}
- controls()
+ addRound(goal,at)
+ for(const m of team)showAgent(m,{status:'Sending'})
+ $('goal').value='';remember('goal','');controls()
+ $('goal').focus();$('goal').scrollIntoView({block:'nearest'})
  try{
-  for(const [i,m] of team.entries()){
-   const prompt=m.role+'. Work independently and give a concise, practical answer.\n\n'+goal
-   if(demo){
-    showAgent(m,{status:'Done',result:samples[i]})
-   }else{
-    const {id}=await api('queue',{kind:'Ask',agent:m.agent,model,prompt,due:Date.now()})
-    showAgent(m,{id,status:'Queued'})
-    remember('team',team.map(a=>a.job?.id||null))
-   }
+  if(demo){
+   team.forEach((m,i)=>showAgent(m,{status:'Done',result:rounds.length===1?samples[i]:[
+    'Check which requirements change with this update.',
+    'Keep the original notes screen and revise the affected step.',
+    'Test the revised flow as well as the original save and reload.'
+   ][i]}))
+  }else{
+   const {ids}=await api('swarm',{prompt:goal,model,parents,at})
+   team.forEach((m,i)=>showAgent(m,{id:ids[i],status:'Queued'}))
+   revision=''
+   remember('rounds',rounds.map(r=>({at:r.at,ids:r.team.map(m=>m.job?.id||null)})))
+   scheduleRefresh(150)
   }
   team[0].el.open=true
- }catch(err){warn(err.message+' Check History for assignments already queued.')}
- finally{dispatching=false;controls()}
+ }catch(err){
+  for(const m of team)showAgent(m,{status:'Unconfirmed',result:'Check History before retrying.'})
+  if(!$('goal').value)$('goal').value=goal
+  warn(err.message+' Check History for assignments already queued.')
+ }finally{dispatching=false;controls()}
 }
 $('cancelTeam').onclick=async()=>{
  if(!confirm('Cancel all unfinished assignments in this swarm?'))return
- try{await Promise.all(team.filter(m=>busy(m.job)).map(m=>api('cancel',{id:m.job.id})))}catch(e){warn(e)}
+ try{await Promise.all(members().filter(m=>busy(m.job)).map(m=>api('cancel',{id:m.job.id})))}catch(e){warn(e)}
 }
 $('collect').onclick=async()=>{
  if(submitting||loading)return
@@ -335,17 +408,23 @@ $('launch').onclick=async()=>{
  finally{$('launch').disabled=false}
 }
 function updateModels(id,names){
- const menu=$(id),prior=menu.value||read(id)||'auto'
+ const menu=$(id),prior=(menu.dataset.key?menu.value:read(id))||'auto'
  const key=JSON.stringify(names)
  if(menu.dataset.key===key)return
  menu.dataset.key=key
- menu.replaceChildren(new Option('Auto select','auto'),...names.map(n=>new Option(n,n)))
+ menu.replaceChildren(new Option('Auto · '+names.length+' models','auto'),...names.map(n=>new Option(n,n)))
  if(prior!=='auto'&&!names.includes(prior)){const missing=new Option(prior+' · unavailable',prior);missing.disabled=true;menu.add(missing)}
  menu.value=prior
 }
 for(const id of ['model','teamModel'])$(id).onchange=()=>{remember(id,$(id).value);controls()}
-let revision='',initial=true
+let revision='',initial=true,refreshTimer,refreshing=false
+function scheduleRefresh(delay){
+ clearTimeout(refreshTimer)
+ refreshTimer=setTimeout(refresh,delay)
+}
 async function refresh(){
+ if(refreshing)return
+ refreshing=true
  try{
   const state=await api('state?revision='+revision)
   if(state.jobs){jobs=state.jobs;revision=state.revision}
@@ -359,16 +438,25 @@ async function refresh(){
   for(const id of ['model','teamModel'])updateModels(id,state.available)
   if(state.desktop){
    $('launch').hidden=['open','unavailable'].includes(state.desktop)
-   $('native').textContent=state.desktop==='unavailable'?'Open Freefall from the installed Windows app.':state.desktop==='open'?'Freefall is open. Choose Target in the native bar. Stop releases the window.':state.desktop==='closed'?'Freefall closed.':state.desktop==='failed'?'Could not start Freefall. Check the Windows setup instructions.':'Windows preview · Stop releases the selected window.'
+   $('native').textContent=state.desktop==='unavailable'?'Open Freefall from the installed Windows app.':state.desktop==='open'?'Freefall is ready. Type a task in the bar. Each step needs your approval.':state.desktop==='starting'?'Waiting for Freefall to appear…':state.desktop==='closed'?'Freefall closed.':state.desktop==='failed'?'Could not start Freefall. Check the Windows setup instructions.':'Windows preview · Stop clears the pending action.'
   }
   if(initial){
    initial=false
-   const last=read('chat'),saved=read('team')
+   const linked=/^#chat-([1-9]\d*)$/.exec(location.hash)
+   const last=linked?Number(linked[1]):read('chat'),saved=read('rounds')
+   if(linked)history.replaceState(null,'','#chat')
    if(!selected&&!ticket&&!submitting&&jobs.some(j=>j.id===last&&j.kind==='Ask'))await selectChat(last,true)
-   if(Array.isArray(saved)&&!dispatching){
-    for(const [i,m] of team.entries()){
-     if(jobs.some(j=>j.id===saved[i]&&j.agent===m.agent&&j.kind==='Ask'))showAgent(m,await api('job/'+saved[i]))
-    }
+   if(Array.isArray(saved)&&!dispatching&&!rounds.length){
+    dispatching=true;controls()
+    try{
+     for(const r of saved){
+      if(!Array.isArray(r?.ids)||r.ids.length!==3||!Number.isSafeInteger(r.at)||Math.abs(r.at)>8640000000000000)continue
+      if(!roles.every(([agent],i)=>jobs.some(j=>j.id===r.ids[i]&&j.kind==='Ask'&&j.agent===agent)))continue
+      const tasks=await Promise.all(r.ids.map(id=>api('job/'+id)))
+      addRound(tasks[0].prompt.split('\n\n').slice(1).join('\n\n'),r.at)
+      team.forEach((m,i)=>showAgent(m,tasks[i]))
+     }
+    }finally{dispatching=false}
    }
   }
   if(busy(selected)){
@@ -376,7 +464,7 @@ async function refresh(){
    const job=await api('job/'+id)
    if(selected?.id===id&&job.id&&(job.status!==selected.status||job.result!==selected.result)){selected=job;renderChat()}
   }
-  for(const m of team.filter(m=>busy(m.job))){
+  for(const m of members().filter(m=>busy(m.job))){
    const id=m.job.id
    const job=await api('job/'+id)
    if(job.id===id&&m.job?.id===id&&(job.status!==m.job.status||job.result!==m.job.result))showAgent(m,job)
@@ -387,15 +475,21 @@ async function refresh(){
   $('schedule').textContent=$('reason').textContent='Worker unavailable. Reconnecting…'
  }finally{
   controls()
-  setTimeout(refresh,busy(selected)||team.some(m=>busy(m.job))?600:2600)
+  refreshing=false
+  scheduleRefresh(busy(selected)||members().some(m=>busy(m.job))?600:2600)
  }
 }
 if(demo){
  $('connection').textContent='Browser demo'
  $('model').replaceChildren(new Option('Sample replies','auto'))
+ $('message').placeholder='Try a sample below or open live chat…'
  $('model').disabled=true
  $('schedule').textContent='Sample answers for the notes app · No agents run in this demo.'
  $('goal').value='Plan a simple offline notes app.'
- $('goal').readOnly=true
+ $('goal').placeholder='Send a sample follow-up…'
  available=true;controls()
-}else{if(!read('chat'))restoreDraft();refresh()}
+ }else{
+ if(typeof read('goal')==='string')$('goal').value=read('goal')
+ if(!read('chat'))restoreDraft()
+ refresh()
+}

@@ -143,7 +143,7 @@ $('popChat').onclick=()=>{
  const popup=window.open('about:blank','_blank','popup,width=420,height=680')
  if(!popup)return go(hash)
  popup.opener=null
- popup.location.replace('/#'+hash)
+ popup.location.replace('/modes.html#'+hash)
 }
 $('freshChat').onclick=()=>go('chat')
 $('chatHistory').onchange=e=>go(e.target.value?'chat-'+e.target.value:'chat')
@@ -263,7 +263,7 @@ $('chatCancel').onclick=async()=>{
 }
 
 function navigate(){
- if(!previewMode&&!location.hash){location.replace('/modes.html');return}
+ if(!location.hash||/^#chat(-[1-9]\d*)?$/.test(location.hash)){location.replace('/modes.html'+location.hash);return}
  if(location.hash==='#main'){$('main').focus();return}
  drawer(false)
  const key=location.hash.slice(1)

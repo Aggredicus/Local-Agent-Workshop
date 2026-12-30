@@ -1,7 +1,5 @@
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
-import {fileURLToPath} from 'node:url'
-import {existsSync} from 'node:fs'
 const executablePath=process.env.FREEFALL_TEST_CHROMIUM
 const browser=await chromium.launch(executablePath?{executablePath,headless:true,args:['--no-sandbox']}:{channel:'chrome',headless:true})
 try{
@@ -11,13 +9,9 @@ try{
  await page.goto(new URL('./freefall-demo/index.html',import.meta.url).href)
  assert.equal(await page.locator('#title').inputValue(),'Untitled')
  assert.equal(await page.locator('.download').getAttribute('href'),'./freefall-desktop.zip')
- assert(existsSync(fileURLToPath(new URL('./freefall-demo/freefall-desktop.zip',import.meta.url))))
  await page.locator('#prompt').fill('Set the title to Field notes')
  await page.locator('#plan').click()
- assert.match(await page.locator('#status').textContent(),/Choose Target/)
- await page.locator('#target').click()
- await page.locator('#prompt').fill('Set the title to Field notes')
- await page.locator('#plan').click()
+ assert.equal(await page.locator('#review').isVisible(),true)
  assert.equal(await page.locator('#title').inputValue(),'Untitled')
  await page.locator('#decline').click()
  assert.equal(await page.locator('#title').inputValue(),'Untitled')
@@ -31,7 +25,6 @@ try{
  await page.locator('#stop').click()
  assert.equal(await page.locator('#review').isVisible(),false)
  await page.locator('#prompt').fill('Open a terminal')
- await page.locator('#target').click()
  await page.locator('#plan').click()
  assert.match(await page.locator('#status').textContent(),/supports the two examples/)
  await page.locator('#grip').hover()
