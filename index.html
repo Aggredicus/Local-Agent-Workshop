@@ -123,6 +123,9 @@
 <label>Memory limit<select id="sizeGB"><option value="auto">Auto</option><option value="2">2 GB</option><option value="4">4 GB</option><option value="8">8 GB</option><option value="16">16 GB</option><option value="32">32 GB</option><option value="64">64 GB</option></select></label>
 <button id="startBox">Start</button><button class="primary" id="testBox">Run LAW tests</button><button id="stopBox" disabled>Stop</button></div>
 <p id="boxStatus" role="status">Check status to see active containers.</p>
+<details><summary>Docker MCP Toolkit</summary>
+<p>Check the cached Sequential Thinking server offline. No tool calls, file access or client changes.</p>
+<button id="probeMcp">Check MCP connection</button><p role="status" id="mcpStatus"></p></details>
 </section>
 <section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
 <div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div>

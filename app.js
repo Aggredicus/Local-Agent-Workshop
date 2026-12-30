@@ -8,7 +8,7 @@ function store(key,data){try{localStorage.setItem(key,JSON.stringify(data))}catc
 let toastTimer
 function notify(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,3800)}
 async function api(path,data){
- const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='sandbox'?460000:path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
+ const r=await fetch('/'+path,{headers:{'X-Forge':'1'},...(data?{method:'POST',body:JSON.stringify(data)}:{}),signal:AbortSignal.timeout(path==='mcp-probe'?55000:path==='sandbox'?460000:path==='project-review'?320000:path==='project-scan'?200000:path==='publish-review'?195000:['approve-repo','authorize-delivery','project-scan'].includes(path)?135000:data?30000:9000)})
  let obj
  try{obj=await r.json()}catch{throw Error('Unexpected worker response. Check the local server.')}
  if(!r.ok)throw Error(obj.error||'Request failed')
@@ -17,6 +17,15 @@ async function api(path,data){
 let selected,mode='Ask',filter='All',online=[],busy=false,raw=false,activeJob=null,cache=null,lastJobs='',page='',timer=0,turn=0
 if(freefall){
  $('sandbox').hidden=$('inbox').hidden=false
+ $('probeMcp').onclick=async()=>{
+  $('probeMcp').disabled=true
+  $('mcpStatus').textContent='Checking the local MCP server…'
+  try{
+   const r=await api('mcp-probe',{})
+   $('mcpStatus').textContent='Toolkit '+r.toolkit+' · '+r.tool+' discovered offline · '+r.calls+' tools called'
+  }catch(e){$('mcpStatus').textContent=e.message}
+  finally{$('probeMcp').disabled=false}
+ }
  const controls=[$('sizeGB'),$('inspectBox'),$('startBox'),$('testBox'),$('stopBox')]
  $('sizeGB').onchange=()=>$('stopBox').disabled=$('sizeGB').value==='auto'
  for(const [id,action] of [['inspectBox','status'],['testBox','test'],['startBox','start'],['stopBox','stop']]){
@@ -310,7 +319,7 @@ function navigate(){
   $('title').textContent='Task #'+id;$('result').replaceChildren();$('info').textContent='';$('waiting').textContent='Loading…'
   for(const name of ['thread','trail','runReport','links','tail','reply','opinion','state','handoff','reuse','pin','studio','details','diff','cancel','raw','copy'])$(name).hidden=true
  }
- $('main').scrollTop=0;document.title=(previewMode?'LAW Preview · ':'Local Agent Workshop · ')+(id?'Task #'+id:page[0].toUpperCase()+page.slice(1))
+ $('main').scrollTop=0;document.title=(freefall?'LAW Freefall · ':previewMode?'LAW Preview · ':'Local Agent Workshop · ')+(id?'Task #'+id:page[0].toUpperCase()+page.slice(1))
  if(cache)historyList()
  refresh()
 }

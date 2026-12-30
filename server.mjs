@@ -669,10 +669,16 @@ server.on('request',async(req,res)=>{
   if(typeof prompt==='string'&&hasSecret(prompt))return send({error:'Remove possible credentials before submitting.'},400)
   if(preview){
    if(stopping)return send({error:'Preview closing.'},503)
-   if(freefall&&req.url==='/sandbox'){
+   if(freefall&&['/sandbox','/mcp-probe'].includes(req.url)){
     if(exclusive||running.size||scanning||reviewing!==null)return send({error:'Worker busy. Wait for the active task.'},409)
     exclusive=true
-    try{return send(await (await import('./sandbox-manager.mjs')).manage(input))}
+    try{
+     if(req.url==='/mcp-probe'){
+      try{return send(await (await import('./mcp-probe.mjs')).probe())}
+      catch{return send({error:'Check Docker MCP Toolkit and the cached Sequential Thinking image.'},400)}
+     }
+     return send(await (await import('./sandbox-manager.mjs')).manage(input))
+    }
     catch(e){return send({error:e.message},400)}
     finally{exclusive=false}
    }
