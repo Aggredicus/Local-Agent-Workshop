@@ -1,0 +1,16 @@
+services:
+  law:
+    image: law-freefall-sandbox:local
+    pull_policy: never
+    network_mode: none
+    read_only: true
+    init: true
+    user: "1000:1000"
+    mem_limit: 64000000000
+    memswap_limit: 64000000000
+    cpus: 6
+    pids_limit: 512
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=1g,mode=1777
