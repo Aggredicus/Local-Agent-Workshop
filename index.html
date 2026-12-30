@@ -76,6 +76,19 @@
 <label>Review time in seconds<input type="number" id="seconds" min="1" max="86400" step="1"></label>
 <button id="recordReview">Save review</button></div></div>
 <p id="runSummary"></p><div id="checkList"></div>
+<section id="feedback" hidden><hr><h2>Freefall · user feedback</h2>
+<p id="scoreHistory"></p>
+<div id="rating">
+<p>Record one response per source for this checked patch. Use customer only for feedback they provided. Ratings stay local and are included in exported run reports.</p>
+<div class="line">
+<label>Source<select id="respondent"><option value="">Choose…</option><option value="customer">Customer</option><option value="operator">Operator</option></select></label>
+<label>Satisfaction<select id="satisfaction"><option value="">Rate…</option><option value="1">1 · Very dissatisfied</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very satisfied</option></select></label>
+<label>Ease of use<select id="ease"><option value="">Rate…</option><option value="1">1 · Very hard</option><option>2</option><option>3</option><option>4</option><option value="5">5 · Very easy</option></select></label>
+</div>
+<label>What should improve? · optional<textarea id="uxNote" maxlength="400" placeholder="Describe the friction without names or secrets."></textarea></label>
+<button id="saveScore">Record feedback</button></div>
+<button id="draftImprovement" hidden>Draft an improvement from feedback</button>
+</section>
 <details><summary>Evidence and checks</summary><pre id="runLog"></pre></details>
 <div id="decision" hidden>
 <p>Check the diff and evidence above. Approval reruns the selected tests and commits only to LAW’s local Git branch. Publication and lesson approval are separate.</p>
@@ -100,7 +113,8 @@
 <section id="repository" class="page" hidden>
 <div class="line hero"><h1>Repository</h1><button id="focusProject" data-icon="plus">New project task</button></div>
 <section id="boardPanel" class="panel"><div class="line"><h2>Project board</h2><small id="boardCount"></small></div>
-<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div></div><div id="board"></div></section>
+<div id="recap" hidden><div id="metrics"></div><div class="line"><small id="reviewWindow"></small><a id="reviewNext" hidden></a></div>
+<h3>Quality System · experience scores</h3><div id="uxScores"></div></div><div id="board"></div></section>
 <div id="resume" class="panel">
 <div class="line"><h2>Project source</h2><button id="importPacket" data-icon="download">Import handoff</button></div>
 <input type="file" accept=".json" id="packet" hidden>

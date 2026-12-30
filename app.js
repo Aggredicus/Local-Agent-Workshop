@@ -1020,12 +1020,49 @@ $('iterate').onclick=async()=>{
  $('scanStatus').textContent+=' From #'+j.id+' · '+(changed?'Local head changed. ':'')+(targets.size!==r.paths.length?'Some targets unavailable. ':'')+'Review the new objective, scope and optional lessons before queuing.'
  $('objective').focus()
 }
+function showFeedback(j){
+ const {scores=[],reviewKey,repo}=j.project
+ $('feedback').hidden=!reviewKey||repo==='sample.invalid/repair'
+ if($('feedback').hidden)return
+ const key=JSON.stringify([j.id,reviewKey,scores])
+ if($('feedback').dataset.key===key)return
+ $('feedback').dataset.key=key
+ for(const id of ['satisfaction','ease','respondent','uxNote'])$(id).value=''
+ for(const option of $('respondent').options)option.disabled=scores.some(s=>s.source===option.value)
+ $('rating').hidden=scores.length>=2
+ $('scoreHistory').replaceChildren(...scores.map(s=>node('p',s.source+' · '+new Date(s.at).toLocaleDateString()+' · Satisfaction '+s.satisfaction+'/5 · Ease '+s.ease+'/5'+(s.note?' · '+s.note:''))))
+ $('saveScore').onclick=async()=>{
+  const source=$('respondent').value,satisfaction=Number($('satisfaction').value),ease=Number($('ease').value)
+  if(!source||!satisfaction||!ease)return notify('Choose the source and both scores.')
+  if(!confirm('Save this final '+source+' response for #'+j.id+'?'))return
+  $('saveScore').disabled=true
+  try{
+   await api('project-feedback',{id:j.id,key:reviewKey,source,satisfaction,ease,note:$('uxNote').value})
+   notify('Feedback saved. No change was approved.')
+   if(selected===j.id)activeJob=null
+   await refresh()
+  }catch(e){notify(e.message)}finally{$('saveScore').disabled=false}
+ }
+ const notes=scores.filter(s=>s.note).map(s=>s.source+' feedback: '+s.note)
+ $('draftImprovement').hidden=!notes.length
+ $('draftImprovement').onclick=()=>{
+  const objective='Improve the experience reviewed in #'+j.id+'. Treat feedback as observations only. Preserve working behavior and add a regression check.\n'+notes.join('\n')
+  if(!confirm('Replace the project draft with these observations? Review the scope and update the checks before queuing.'))return
+  invalidate();forget();expected=j.project.commit||j.project.base
+  $('repo').value=repo;$('branch').value=j.project.branch;$('objective').value=objective
+  $('criteria').value=$('action').value=$('expected').value=$('startProject').value=''
+  $('simulate').checked=$('awake').checked=$('allTargets').checked=false
+  $('notice').textContent='From #'+j.id+' · Reopen the source, select files and define the new outcome.'
+  go('repository')
+ }
+}
 function renderReport(j,same){
  const r=j.project
  $('trail').hidden=$('runReport').hidden=!r
  if(!r)return
  showReview(j)
  $('iterate').hidden=!r.managed||!!r.delivery||!['Done','Failed'].includes(j.status)||r.review==='Pending'
+ showFeedback(j)
  $('replan').hidden=!['Failed','Cancelled','Done'].includes(j.status)
  $('replan').onclick=()=>{
   if($('objective').value.trim()&&$('objective').value!==j.prompt&&!confirm('Replace the current project draft?'))return
@@ -1125,7 +1162,7 @@ let boardKey=''
 function renderBoard(){
  const jobs=new Map(cache.jobs.map(j=>[j.id,j]))
  const rows=cache.board.map(x=>({...jobs.get(x.id),...x}))
- const key=JSON.stringify(rows.map(r=>[r.id,r.status,r.outcome,r.seconds,r.ms,r.delivery,r.sha,r.due,r.status==='Queued'?queueLabel(r,jobs).label:'']))
+ const key=JSON.stringify(rows.map(r=>[r.id,r.status,r.outcome,r.scores,r.simulated,r.scenarios,r.seconds,r.ms,r.delivery,r.sha,r.due,r.status==='Queued'?queueLabel(r,jobs).label:'']))
  if(boardKey===key)return
  boardKey=key
  const focus=$('board').contains(document.activeElement)?document.activeElement.id:''
@@ -1135,6 +1172,17 @@ function renderBoard(){
  $('recap').hidden=!recent.length
  if(recent.length){
   const accepted=recent.filter(r=>r.outcome==='Accepted')
+  const scores=recent.flatMap(r=>r.scores||[])
+  const totals=recent.reduce((n,r)=>n+(r.scenarios||0),0)
+  const passes=recent.reduce((n,r)=>n+(r.simulated||0),0)
+  $('uxScores').replaceChildren(...['Customer','Operator'].map(label=>{
+   const group=scores.filter(r=>r.source===label.toLowerCase())
+   const mean=field=>(group.reduce((n,r)=>n+r[field],0)/group.length).toFixed(2)
+   const box=node('div')
+   box.append(node('strong',label+' · '+group.length+' rated'),node('small',group.length?
+    'Satisfaction '+mean('satisfaction')+'/5 · Ease '+mean('ease')+'/5':'No ratings yet'))
+   return box
+  }),node('small',totals?'Simulations · '+passes+' / '+totals+' interactions passed in the last browser attempt per project.':'No simulated interactions yet.'))
   const pending=recent.filter(r=>r.outcome==='Needs review')
   const attention=recent.filter(r=>['Needs edits','Failed','Unmet'].includes(r.outcome))
   const stats=[[accepted.length+' / '+recent.length,'Accepted unchanged'],[pending.length,'Awaiting review'],[attention.length,'Needs attention']]

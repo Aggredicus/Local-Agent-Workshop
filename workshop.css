@@ -258,6 +258,11 @@ dialog{max-width:min(90%,490px);color:var(--ink)}dialog::backdrop,#shade{backgro
 #metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:10px}
 #metrics strong{display:block;font-size:clamp(21px,3vw,28px);font-weight:550;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
 #metrics small{display:block;line-height:1.35}
+#uxScores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px}
+#uxScores div{padding:12px;border:1px solid var(--line);border-radius:10px}
+#uxScores small{display:block;margin-top:5px;grid-column:1/-1}
+#scoreHistory{overflow-wrap:anywhere}
+#uxNote{min-height:74px}
 #reviewNext,#metrics div:first-child strong,#board [data-outcome="Accepted"]{color:var(--accent)}
 #reviewNext{font-weight:600;font-size:14px}
 #board :is([data-outcome="Needs review"],[data-outcome="Needs edits"],[data-outcome="Unmet"]){color:#ffd28f}

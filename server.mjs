@@ -673,9 +673,12 @@ server.on('request',async(req,res)=>{
     server.close(()=>{db.close();preview.lock.close();process.exit(0)})
     return
    }
-   if(!['/pause','/parallel','/preference','/project-review','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
+   if(!['/pause','/parallel','/preference','/project-review','/project-feedback','/start-plan','/project-scan','/project-run','/project-lesson','/cancel','/queue'].includes(req.url)||
       pkg||input.pickFolder||input.awake||input.online||(['/project-scan','/project-run'].includes(req.url)&&input.offline!==true))
     return send({error:'Only local operations are available in preview.'},403)
+  }
+  if(req.url==='/project-feedback'){
+   try{reviews.score(input);return send({ok:true})}catch(e){return send({error:e.message},400)}
   }
   if(req.url==='/parallel'){
    if(typeof input.enabled!=='boolean')return send({error:'Choose on or off.'},400)

@@ -32,17 +32,29 @@ const managed={...summary,managed:true,repo:'Aggredicus/fixture',review:'Pending
 db.prepare("INSERT INTO jobs VALUES(3,'fixture',?,'Done',?)").run(prompt,patch)
 db.prepare('INSERT INTO projects VALUES(3,?,?,?)').run(JSON.stringify(managed),JSON.stringify(project),JSON.stringify(saved))
 const key=store.decision(3).reviewKey
+const response={id:3,key,source:'customer',satisfaction:3,ease:2,note:'The control needs a clearer name.'}
+for(const bad of [{source:'agent'},{satisfaction:0},{ease:6},{ease:2.5},{key:'stale'},{id:1,key:store.decision(1).reviewKey}]){
+ assert.throws(()=>store.score({...response,...bad}))
+}
+store.score(response)
+assert.throws(()=>store.score(response))
+store.score({...response,source:'operator',satisfaction:5})
+assert.equal(store.decision(3).decision,null)
+assert.equal(store.recent()[0].scores.length,2)
+assert.ok(!JSON.stringify(store.recent()).includes(response.note))
 store.review({id:3,key,answers:['met','met'],edited:false,seconds:13})
 const update=db.prepare('UPDATE projects SET summary=? WHERE id=3')
 for(const extra of [{recheck:'Failed',reviewError:'Retry'}, {recheck:'Passed',commit:'c'.repeat(40),review:'Committed'}]){
  update.run(JSON.stringify({...managed,...extra}))
  assert.equal(store.decision(3).reviewKey,key)
  assert.equal(store.decision(3).decision.accepted,true)
+ assert.equal(store.decision(3).scores.length,2)
  assert.equal(store.history(profile)[0].accepted,true)
 }
 update.run(JSON.stringify({...managed,base:'moved'}))
 assert.deepEqual(store.history(profile),[])
 assert.equal(store.decision(3).decision,undefined)
+assert.equal(store.recent()[0].scores,undefined)
 store.lesson(1,'Keep single counts singular',true)
 assert.equal(store.lessons(project).length,1)
 assert.equal(store.lessons({...project,files:{}}).length,0)
