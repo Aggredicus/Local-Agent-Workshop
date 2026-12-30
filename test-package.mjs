@@ -11,7 +11,7 @@ import {childEnv} from './operator.mjs'
 const dir=resolve(process.argv[2])
 const expected=JSON.parse(readFileSync(new URL('package.json',import.meta.url))).version
 const files=readdirSync(dir)
-for(const f of ['Browser.Dockerfile','Browser.Dockerfile.dockerignore','package-lock.json','test-behavior.mjs','maintenance.mjs','trials.mjs','phone.html','phone.css','phone.js'])assert.ok(files.includes(f),f)
+for(const f of ['Browser.Dockerfile','Browser.Dockerfile.dockerignore','package-lock.json','test-behavior.mjs','freefall-desktop-native.ps1','freefall-desktop.ps1','freefall-desktop-plan.mjs','Freefall Desktop.cmd','freefall-prepare.mjs','maintenance.mjs','trials.mjs','phone.html','phone.css','phone.js'])assert.ok(files.includes(f),f)
 assert.equal(JSON.parse(readFileSync(join(dir,'package-lock.json'))).packages[''].version,expected)
 assert.ok(files.includes('Three-LICENSE.txt')&&files.includes('Local Agent Workshop.cmd'))
 assert.ok(!files.some(f=>/^(?:\.|node_modules)|\.(?:db|sqlite|log|gguf|patch)$|^LAW-task-/i.test(f)))
@@ -31,7 +31,7 @@ async function verify(existing){
   const info=await (await get('version')).json()
   assert.equal(info.pid,worker.pid)
   assert.equal(info.version,expected)
-  for(const file of ['index.html','icons.js','app.js','scope.mjs','workshop.css','mark.svg','studio.html','studio.js']){
+  for(const file of ['index.html','modes.html','modes.js','modes.css','tokens.css','orbit.svg','bloom.svg','icons.js','app.js','scope.mjs','workshop.css','mark.svg','studio.html','studio.js']){
    const response=await get(file==='index.html'?'':file)
    assert.deepEqual(Buffer.from(await response.arrayBuffer()),readFileSync(join(dir,file)),file)
   }

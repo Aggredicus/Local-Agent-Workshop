@@ -2,6 +2,18 @@
 
 Local Agent Workshop runs a private task queue on a Windows PC. Ask questions, review code, plan changes and prepare patches using models installed in Ollama. Project mode tests multi-file edits in a network-disabled container. Keep the patch or save passing changes on a separate local Git branch.
 
+## [Open Workshop in your browser](https://aggredicus.github.io/Local-Agent-Workshop/)
+
+Start with **Write code** for a sample reply. Switch to **3D Studio** to edit and export a model. In **Computer**, plan a title change and try declining it. In **Swarm**, run the sample brief and bring the replies back to Chat. Pages uses examples for chat and agents and a simulated document. It never connects to your worker.
+
+The Windows release opens the same four workspaces. Chat streams from Ollama. History lists saved Ask turns and Enter sends a message. Use Shift+Enter for a new line. The menu opens repository tools, models, tasks and compact chat. Swarm queues three independent read-only Ask tasks. Parallelism is optional and memory-limited to two. Bring replies to chat prepares an editable draft with up to 1,400 characters per reply.
+
+**Computer → Open Freefall** starts the bundled experimental Windows bar after a local prerequisite check. Choose a target and review each action in that bar. The browser cannot select a window or approve a proposal. If downloaded scripts are blocked, use the separately verified [Freefall package](FREEFALL-DESKTOP.md) and its preparation instructions. The full Workshop ZIP has a different checksum.
+
+When another release is running, use `node launch.mjs --side-by-side` from the extracted folder for an independent worker on 127.0.0.1 port 17464. Its data lives in %LOCALAPPDATA%\LAW-Workspaces\ForgeDesk. It leaves the primary history alone and disables overnight delivery. Close the native bar separately.
+
+See the [design reference and token check](docs/workspaces.md).
+
 ## Try the demos
 
 | Demo | Open or download |

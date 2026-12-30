@@ -1,3 +1,4 @@
+if(window.self!==window.top)document.body.classList.add('embedded')
 const browserDemo=document.documentElement.hasAttribute('data-browser-demo')
 import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
@@ -195,7 +196,7 @@ function renderThread(){
   restore.onclick=()=>load(turn.id)
   row.append(msg,reply,tag,restore);log.append(row)
  }
- if(!thread.length)log.textContent='Describe a new design, or refine the model in view.'
+ if(!thread.length)log.textContent=browserDemo?'Pick a part to adjust its shape or color.':'Describe a new design, or refine the model in view.'
  log.scrollTop=log.scrollHeight
 }
 let pending=null,busy=false,online=false

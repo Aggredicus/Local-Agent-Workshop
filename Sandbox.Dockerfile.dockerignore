@@ -4,6 +4,9 @@
 !package-lock.json
 !regressions.json
 !app.js
+!modes.html
+!modes.js
+!modes.css
 !icons.js
 !studio.js
 !phone.js
@@ -13,6 +16,10 @@
 !phone.css
 !workshop.css
 !mark.svg
+!bloom.svg
+!orbit.svg
+!tokens.css
+!design-tokens.json
 !Three-LICENSE.txt
 !README.md
 !LAW-HANDOFF.md

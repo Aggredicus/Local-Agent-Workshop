@@ -1,0 +1,14 @@
+:root {
+  --night: #0b0c12;
+  --panel: #15161f;
+  --raised: #20212e;
+  --line: #343544;
+  --ink: #f5f5fc;
+  --muted: #aaadbf;
+  --iris: #b7a5ff;
+  --aqua: #85e4ce;
+  --rose: #ffacba;
+  --shift: 520ms;
+  --unit: 8px;
+  --radius: 16px;
+}
