@@ -80,26 +80,7 @@ try{
  }
 ;const width=await p.evaluate(()=>[innerWidth,document.body.scrollWidth,...[...document.querySelectorAll('main,.page:not([hidden])')].map(el=>el.scrollWidth-el.clientWidth)]);console.log(n,width);assert.equal(width[0],width[1]);assert.ok(width.slice(2).every(x=>x<2))}
  await shot('desktop')
- // Synthetic, local-only Web Speech adapter. No real microphone permission.
- await p.evaluate(()=>{
-  window.SpeechRecognition=class {
-   processLocally=false
-   static async available(opts){return opts.processLocally?'available':'unavailable'}
-   start(){if(!this.processLocally)throw Error('Cloud speech');window.fixtureMic=this}
-   abort(){}
-  }
- })
- const dictate=p.locator('[data-voice="prompt"]')
- const say=()=>p.evaluate(()=>window.fixtureMic.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'Draft a regression test.'}}]}))
- await dictate.click()
- await say()
- assert.equal(await p.inputValue('#prompt'),'Draft a regression test.')
- await dictate.click()
- await dictate.click()
- await say()
- assert.equal(await p.inputValue('#prompt'),'Draft a regression test.')
- await p.fill('#prompt','')
- assert.equal((await api('state')).jobs.length,4)
+ assert.equal(await p.locator('[data-voice]').count(),0)
  const baseRequest=await fetch(base+'/state')
  assert.equal(baseRequest.status,403)
  const cross=await fetch(base+'/state',{headers:{'X-Forge':'1','Origin':'https://example.org'}})
